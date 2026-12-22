@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- [core] The web server no longer serves saved data from the `config` folder. Files such as
+  `secrets.json` and `users.json` could be downloaded by any device allowed to open the mirror.
+  Scripts, styles, images and fonts in that folder, and modules in its subfolders, are still served.
+
 ## [3.1.0] - 2025-12-25
 
 ### Added
