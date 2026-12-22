@@ -51,7 +51,7 @@ exports.stopApplication = async (waitTime = 1000) => {
 
 exports.getDocument = () => {
 	return new Promise((resolve) => {
-		const url = `http://${config.address || "localhost"}:${config.port || "8080"}`;
+		const url = `http://${config.address || "localhost"}:${process.env.MM_PORT || config.port || "8080"}`;
 		jsdom.JSDOM.fromURL(url, {
 			resources: "usable",
 			runScripts: "dangerously"
