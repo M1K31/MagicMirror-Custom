@@ -41,8 +41,8 @@ module.exports = NodeHelper.create({
 	 * @returns {object} Saved tokens
 	 */
 	loadTokens: function (provider) {
-		const configPath = resolveDataPath(path.join(__dirname, `.${provider}_tokens.encrypted`), `tokens/music/.${provider}_tokens.encrypted`);
 		try {
+			const configPath = resolveDataPath(path.join(__dirname, `.${provider}_tokens.encrypted`), `tokens/music/.${provider}_tokens.encrypted`);
 			return secureStorage.loadSecure(configPath) || {};
 		} catch (error) {
 			Log.warn(`[${this.name}] Could not load tokens for ${provider}: ${error.message}`);
@@ -56,8 +56,8 @@ module.exports = NodeHelper.create({
 	 * @param {object} tokens - Tokens to save
 	 */
 	saveTokens: function (provider, tokens) {
-		const configPath = resolveDataPath(path.join(__dirname, `.${provider}_tokens.encrypted`), `tokens/music/.${provider}_tokens.encrypted`);
 		try {
+			const configPath = resolveDataPath(path.join(__dirname, `.${provider}_tokens.encrypted`), `tokens/music/.${provider}_tokens.encrypted`);
 			secureStorage.saveSecure(configPath, tokens);
 			Log.info(`[${this.name}] Saved encrypted tokens for ${provider}`);
 		} catch (error) {
