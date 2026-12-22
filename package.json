@@ -118,6 +118,7 @@
   },
   "_moduleAliases": {
     "node_helper": "js/node_helper.js",
-    "logger": "js/logger.js"
+    "logger": "js/logger.js",
+    "data_paths": "js/data_paths.js"
   }
 }

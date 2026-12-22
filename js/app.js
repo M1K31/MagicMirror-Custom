@@ -11,6 +11,7 @@ const Utils = require(`${__dirname}/utils`);
 const defaultModules = require(
 	`${__dirname}/../modules/default/defaultmodules`
 );
+const { getDataDir, getConfigFile } = require(`${__dirname}/data_paths`);
 const { getEnvVarsAsObj } = require(`${__dirname}/server_functions`);
 
 // used to control fetch timeout for node_helpers
@@ -35,6 +36,8 @@ if (process.env.MM_CONFIG_FILE) {
 		`${global.root_path}/`,
 		""
 	);
+} else if (getDataDir()) {
+	global.configuration_file = getConfigFile();
 }
 
 // FIXME: Hotfix Pull Request

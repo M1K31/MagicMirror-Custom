@@ -8,7 +8,8 @@ module.exports = async () => {
 				displayName: "unit",
 				globalSetup: "<rootDir>/tests/unit/helpers/global-setup.js",
 				moduleNameMapper: {
-					logger: "<rootDir>/js/logger.js"
+					logger: "<rootDir>/js/logger.js",
+					"^data_paths$": "<rootDir>/js/data_paths.js"
 				},
 				testMatch: ["**/tests/unit/**/*.[jt]s?(x)"],
 				testPathIgnorePatterns: [

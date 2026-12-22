@@ -6,6 +6,7 @@ const Log = require(`${rootPath}/js/logger.js`);
 const os = require("node:os");
 const fs = require("node:fs");
 const si = require("systeminformation");
+const { resolveDataPath } = require("./data_paths");
 
 const modulePositions = []; // will get list from index.html
 const regionRegEx = /"region ([^"]*)/i;
@@ -71,7 +72,7 @@ module.exports = {
 			});
 			try {
 				fs.writeFileSync(
-					discoveredPositionsJSFilename,
+					resolveDataPath(discoveredPositionsJSFilename, "state/positions.js"),
 					`const modulePositions=${JSON.stringify(modulePositions)}`
 				);
 			} catch (error) {

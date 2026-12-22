@@ -13,6 +13,7 @@ const NodeHelper = require("node_helper");
 const Log = require("logger");
 const { exec } = require("child_process");
 const path = require("path");
+const { resolveDataPath } = require("data_paths");
 const fs = require("fs");
 
 module.exports = NodeHelper.create({
@@ -23,7 +24,7 @@ module.exports = NodeHelper.create({
 		Log.log(`[${this.name}] Node helper started`);
 		this.config = null;
 		this.memoryCheckInterval = null;
-		this.restartLockFile = path.join(__dirname, ".restart_lock");
+		this.restartLockFile = resolveDataPath(path.join(__dirname, ".restart_lock"), "state/maintenance-restart.lock");
 	},
 
 	/**

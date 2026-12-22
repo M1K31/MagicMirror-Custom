@@ -16,6 +16,7 @@ const Log = require("logger");
 const os = require("os");
 const fs = require("fs").promises;
 const path = require("path");
+const { resolveDataPath } = require("data_paths");
 
 const SIBLING_CLIENT = path.resolve(__dirname, "..", "..", "..", "..", "appEcosystem", "ecosystem_client_js");
 
@@ -100,7 +101,7 @@ module.exports = NodeHelper.create({
 		Log.log(`[${this.name}] Node helper starting...`);
 
 		this.configPath = path.join(__dirname, "..", "..", "..", "config");
-		this.ecosystemPath = path.join(this.configPath, "ecosystem.json");
+		this.ecosystemPath = resolveDataPath(path.join(this.configPath, "ecosystem.json"), "config/ecosystem.json");
 		this.connectedApps = {};
 		this.discoveredApps = {};
 		this._hubClient = null;
@@ -109,7 +110,7 @@ module.exports = NodeHelper.create({
 		this._freezeSeq = 0;              // monotonic; bumped on each freeze request
 		this._freezeRestoreDone = false; // set once the persisted freeze is loaded
 		this._freezeWriteChain = Promise.resolve();
-		this.freezeStatePath = path.join(this.configPath, "ecosystem-freeze.json");
+		this.freezeStatePath = resolveDataPath(path.join(this.configPath, "ecosystem-freeze.json"), "config/ecosystem-freeze.json");
 
 		if (!HubClient) {
 			// Say so: without it the display shows local state only and every
@@ -531,7 +532,7 @@ module.exports = NodeHelper.create({
 	exchangeTokens: async function (host, apiPrefix) {
 		try {
 			// Read our API token
-			const tokenPath = path.join(this.configPath, ".api_token");
+			const tokenPath = resolveDataPath(path.join(this.configPath, ".api_token"), "config/.api_token");
 			const tokenData = JSON.parse(await fs.readFile(tokenPath, "utf8"));
 
 			// Request connection from companion app
@@ -616,7 +617,7 @@ module.exports = NodeHelper.create({
 	 */
 	getLocalUsers: async function () {
 		try {
-			const usersPath = path.join(this.configPath, "users.json");
+			const usersPath = resolveDataPath(path.join(this.configPath, "users.json"), "config/users.json");
 			const data = await fs.readFile(usersPath, "utf8");
 			return JSON.parse(data).users || [];
 		} catch {
@@ -650,7 +651,7 @@ module.exports = NodeHelper.create({
 	 */
 	createLocalUser: async function (userData) {
 		try {
-			const usersPath = path.join(this.configPath, "users.json");
+			const usersPath = resolveDataPath(path.join(this.configPath, "users.json"), "config/users.json");
 			let users = [];
 
 			try {
@@ -726,7 +727,7 @@ module.exports = NodeHelper.create({
 
 		try {
 			// Get our integrations
-			const secretsPath = path.join(this.configPath, "secrets.json");
+			const secretsPath = resolveDataPath(path.join(this.configPath, "secrets.json"), "config/secrets.json");
 			let ourIntegrations = {};
 			try {
 				ourIntegrations = JSON.parse(await fs.readFile(secretsPath, "utf8"));
