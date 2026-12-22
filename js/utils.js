@@ -70,15 +70,16 @@ module.exports = {
 					modulePositions.push(positionName);
 				}
 			});
-			let positionsFile = discoveredPositionsJSFilename;
+			// named before the folder is created, so a failure there reports the right file
+			const dataDir = getDataDir();
+			const positionsFile = dataDir ? `${dataDir}/state/positions.js` : discoveredPositionsJSFilename;
 			try {
-				positionsFile = resolveDataPath(discoveredPositionsJSFilename, "state/positions.js");
 				fs.writeFileSync(
-					positionsFile,
+					resolveDataPath(discoveredPositionsJSFilename, "state/positions.js"),
 					`const modulePositions=${JSON.stringify(modulePositions)}`
 				);
 			} catch (error) {
-				const hint = getDataDir()
+				const hint = dataDir
 					? `check that MM_DATA_DIR is writeable by the user starting MagicMirror (${error.message})`
 					: "make the MagicMirror/js folder writeable by the user starting MagicMirror";
 				Log.error(`unable to write ${positionsFile} with the discovered module positions\n${hint}`);
