@@ -6,6 +6,7 @@ const express = require("express");
 const ipfilter = require("express-ipfilter").IpFilter;
 const helmet = require("helmet");
 const socketio = require("socket.io");
+const { serveConfigFolder } = require("./config_folder");
 const Log = require("logger");
 const {
 	cors,
@@ -157,8 +158,9 @@ function Server (config) {
 			serveDataFiles(app);
 			app.use("/js", express.static(__dirname));
 
+			serveConfigFolder(app, path.resolve(global.root_path, "config"));
+
 			let directories = [
-				"/config",
 				"/css",
 				"/modules",
 				"/node_modules/animate.css",

@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `MM_DATA_DIR` environment variable to keep all runtime data outside the install folder
 
+### Security
+
+- [core] The web server no longer serves saved data from the `config` folder. Files such as
+  `secrets.json` and `users.json` could be downloaded by any device allowed to open the mirror.
+  Scripts, styles, images and fonts in that folder, and modules in its subfolders, are still served.
+
 ## [3.1.0] - 2025-12-25
 
 ### Added

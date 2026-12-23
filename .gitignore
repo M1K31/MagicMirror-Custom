@@ -12,6 +12,12 @@
 # User configuration (may contain API keys, passwords)
 config/config.js
 
+# Saved settings (service credentials, user accounts, ecosystem state)
+config/secrets.json
+config/users.json
+config/ecosystem.json
+config/ecosystem-freeze.json*
+
 # API token file (contains bearer token for companion apps)
 config/.api_token
 
