@@ -17,6 +17,7 @@ const crypto = require("crypto");
 const fs = require("fs").promises;
 const path = require("path");
 const Log = require("logger");
+const { resolveDataPath } = require("./data_paths");
 
 /**
  * API Router Factory
@@ -378,7 +379,7 @@ function createApiRouter(config, io) {
 
 		try {
 			// Save to secrets file
-			const secretsPath = path.join(global.root_path, "config", "secrets.json");
+			const secretsPath = resolveDataPath(path.join(global.root_path, "config", "secrets.json"), "config/secrets.json");
 			let secrets = {};
 
 			try {

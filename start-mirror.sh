@@ -44,16 +44,19 @@ fi
 echo -e "${GREEN}Starting server on http://localhost:8080${NC}"
 # --expose-gc: Allows garbage collection hints
 # --max-old-space-size=512: Limits heap for earlier GC
-nohup node --expose-gc --max-old-space-size=512 ./serveronly > logs/magicmirror.log 2>&1 &
+# Logs go to MM_DATA_DIR when it is set, so the install folder stays untouched
+LOG_DIR="${MM_DATA_DIR:+$MM_DATA_DIR/}logs"
+mkdir -p "$LOG_DIR"
+nohup node --expose-gc --max-old-space-size=512 ./serveronly > "$LOG_DIR/magicmirror.log" 2>&1 &
 PID=$!
 
 # Wait and verify
 sleep 2
 if ps -p $PID > /dev/null; then
     echo -e "${GREEN}MagicMirror started successfully (PID: $PID)${NC}"
-    echo "Logs: $SCRIPT_DIR/logs/magicmirror.log"
+    echo "Logs: $LOG_DIR/magicmirror.log"
     echo "View: http://localhost:8080"
 else
-    echo -e "${RED}Failed to start MagicMirror. Check logs/magicmirror.log${NC}"
+    echo -e "${RED}Failed to start MagicMirror. Check $LOG_DIR/magicmirror.log${NC}"
     exit 1
 fi

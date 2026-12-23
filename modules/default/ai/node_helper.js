@@ -15,6 +15,7 @@ const https = require("https");
 const http = require("http");
 const fs = require("fs").promises;
 const path = require("path");
+const { resolveDataPath, resolveReadPath } = require("data_paths");
 const Log = require("logger");
 
 let EcosystemClient;
@@ -31,7 +32,7 @@ module.exports = NodeHelper.create({
 	start: function () {
 		Log.log(`[${this.name}] Node helper starting...`);
 
-		this.secretsPath = path.join(__dirname, "..", "..", "..", "config", "secrets.json");
+		this.secretsPath = resolveDataPath(path.join(__dirname, "..", "..", "..", "config", "secrets.json"), "config/secrets.json");
 		this.secrets = {};
 		this._ecoClient = null;
 		this._aiSurvivalUrl = null;
@@ -132,7 +133,7 @@ module.exports = NodeHelper.create({
 			const packagesPath = path.join(__dirname, "..", "..", "..", "config", "packages.json");
 			let packages = [];
 			try {
-				const data = await fs.readFile(packagesPath, "utf8");
+				const data = await fs.readFile(resolveReadPath(packagesPath, "config/packages.json"), "utf8");
 				packages = JSON.parse(data).packages || [];
 			} catch {
 				packages = [];
@@ -149,7 +150,7 @@ module.exports = NodeHelper.create({
 				addedAt: new Date().toISOString()
 			});
 
-			await fs.writeFile(packagesPath, JSON.stringify({ packages }, null, 2));
+			await fs.writeFile(resolveDataPath(packagesPath, "config/packages.json"), JSON.stringify({ packages }, null, 2));
 
 			this.sendSocketNotification("AI_PACKAGES_RESPONSE", {
 				success: true,
@@ -216,7 +217,7 @@ module.exports = NodeHelper.create({
 			const packagesPath = path.join(__dirname, "..", "..", "..", "config", "packages.json");
 			let packages = [];
 			try {
-				const data = await fs.readFile(packagesPath, "utf8");
+				const data = await fs.readFile(resolveReadPath(packagesPath, "config/packages.json"), "utf8");
 				packages = JSON.parse(data).packages || [];
 			} catch {
 				packages = [];
@@ -253,7 +254,7 @@ module.exports = NodeHelper.create({
 			const packagesPath = path.join(__dirname, "..", "..", "..", "config", "packages.json");
 			let packages = [];
 			try {
-				const data = await fs.readFile(packagesPath, "utf8");
+				const data = await fs.readFile(resolveReadPath(packagesPath, "config/packages.json"), "utf8");
 				packages = JSON.parse(data).packages || [];
 			} catch {
 				packages = [];
@@ -263,7 +264,7 @@ module.exports = NodeHelper.create({
 			packages = packages.filter((p) => p.tracking.toUpperCase() !== trackingNumber.toUpperCase());
 
 			if (packages.length < original) {
-				await fs.writeFile(packagesPath, JSON.stringify({ packages }, null, 2));
+				await fs.writeFile(resolveDataPath(packagesPath, "config/packages.json"), JSON.stringify({ packages }, null, 2));
 				this.sendSocketNotification("AI_PACKAGES_RESPONSE", {
 					success: true,
 					message: `Package removed`
@@ -360,7 +361,7 @@ module.exports = NodeHelper.create({
 			const locationsPath = path.join(__dirname, "..", "..", "..", "config", "locations.json");
 			let locations = { weather: [], news: [] };
 			try {
-				const data = await fs.readFile(locationsPath, "utf8");
+				const data = await fs.readFile(resolveReadPath(locationsPath, "config/locations.json"), "utf8");
 				locations = JSON.parse(data);
 			} catch {
 				locations = { weather: [], news: [] };
@@ -389,7 +390,7 @@ module.exports = NodeHelper.create({
 				});
 			}
 
-			await fs.writeFile(locationsPath, JSON.stringify(locations, null, 2));
+			await fs.writeFile(resolveDataPath(locationsPath, "config/locations.json"), JSON.stringify(locations, null, 2));
 
 			this.sendSocketNotification("AI_LOCATION_ADDED", {
 				success: true,

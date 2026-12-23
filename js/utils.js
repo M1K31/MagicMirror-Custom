@@ -6,6 +6,7 @@ const Log = require(`${rootPath}/js/logger.js`);
 const os = require("node:os");
 const fs = require("node:fs");
 const si = require("systeminformation");
+const { getDataDir, resolveDataPath } = require("./data_paths");
 
 const modulePositions = []; // will get list from index.html
 const regionRegEx = /"region ([^"]*)/i;
@@ -69,15 +70,19 @@ module.exports = {
 					modulePositions.push(positionName);
 				}
 			});
+			// named before the folder is created, so a failure there reports the right file
+			const dataDir = getDataDir();
+			const positionsFile = dataDir ? `${dataDir}/state/positions.js` : discoveredPositionsJSFilename;
 			try {
 				fs.writeFileSync(
-					discoveredPositionsJSFilename,
+					resolveDataPath(discoveredPositionsJSFilename, "state/positions.js"),
 					`const modulePositions=${JSON.stringify(modulePositions)}`
 				);
 			} catch (error) {
-				Log.error(
-					"unable to write js/positions.js with the discovered module positions\nmake the MagicMirror/js folder writeable by the user starting MagicMirror"
-				);
+				const hint = dataDir
+					? `check that MM_DATA_DIR is writeable by the user starting MagicMirror (${error.message})`
+					: "make the MagicMirror/js folder writeable by the user starting MagicMirror";
+				Log.error(`unable to write ${positionsFile} with the discovered module positions\n${hint}`);
 			}
 		}
 		// return the list to the caller

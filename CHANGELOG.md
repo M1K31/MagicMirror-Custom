@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `MM_DATA_DIR` environment variable to keep all runtime data outside the install folder
+
 ### Security
 
 - [core] The web server no longer serves saved data from the `config` folder. Files such as

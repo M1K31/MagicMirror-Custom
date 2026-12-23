@@ -18,6 +18,8 @@ const {
 } = require("./server_functions");
 const { createApiRouter, logApiToken, generateToken } = require("./api");
 
+const { resolveDataPath, serveDataFiles } = require("./data_paths");
+
 const vendor = require(`${__dirname}/vendor`);
 
 /**
@@ -153,6 +155,7 @@ function Server (config) {
 
 			app.use(helmet(config.httpHeaders));
 			app.get("/favicon.ico", (req, res) => res.status(204).end());
+			serveDataFiles(app);
 			app.use("/js", express.static(__dirname));
 
 			serveConfigFolder(app, path.resolve(global.root_path, "config"));
@@ -200,7 +203,7 @@ function Server (config) {
 			if (config.api?.enabled !== false) {
 				logApiToken(apiToken);
 				// Save token to file so Settings module can display it
-				const tokenFilePath = path.join(__dirname, "..", "config", ".api_token");
+				const tokenFilePath = resolveDataPath(path.join(__dirname, "..", "config", ".api_token"), "config/.api_token");
 				const tokenData = JSON.stringify({
 					token: apiToken,
 					host: `${config.address || "localhost"}:${port}`,

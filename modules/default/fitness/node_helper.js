@@ -11,6 +11,7 @@
 const NodeHelper = require("node_helper");
 const path = require("path");
 const fs = require("fs");
+const { resolveDataPath } = require("data_paths");
 const { createDefaultStorage } = require("../../shared/secure-storage");
 const { RateLimiter } = require("../../shared/rate-limiter");
 
@@ -187,9 +188,8 @@ module.exports = NodeHelper.create({
 	 * @returns {object}
 	 */
 	loadSavedConfig(provider) {
-		const configPath = path.join(__dirname, `.${provider}_config.encrypted`);
-
 		try {
+			const configPath = resolveDataPath(path.join(__dirname, `.${provider}_config.encrypted`), `tokens/fitness/.${provider}_config.encrypted`);
 			// Try to load encrypted config first
 			const encryptedData = secureStorage.loadSecure(configPath);
 			if (encryptedData) {
@@ -198,7 +198,7 @@ module.exports = NodeHelper.create({
 			}
 
 			// Fall back to legacy plaintext config (migrate it)
-			const legacyPath = path.join(__dirname, `.${provider}_config.json`);
+			const legacyPath = resolveDataPath(path.join(__dirname, `.${provider}_config.json`), `tokens/fitness/.${provider}_config.json`);
 			if (fs.existsSync(legacyPath)) {
 				const data = fs.readFileSync(legacyPath, "utf-8");
 				const config = JSON.parse(data);
@@ -225,9 +225,8 @@ module.exports = NodeHelper.create({
 	 * @param {object} config - Configuration to save
 	 */
 	saveConfig(provider, config) {
-		const configPath = path.join(__dirname, `.${provider}_config.encrypted`);
-
 		try {
+			const configPath = resolveDataPath(path.join(__dirname, `.${provider}_config.encrypted`), `tokens/fitness/.${provider}_config.encrypted`);
 			secureStorage.saveSecure(configPath, config);
 			console.log(`[Fitness] Saved encrypted config for ${provider}`);
 		} catch (error) {

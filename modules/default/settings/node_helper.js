@@ -18,6 +18,7 @@ const https = require("https");
 const http = require("http");
 const { exec } = require("child_process");
 const Log = require("logger");
+const { resolveDataPath, resolveReadPath, getConfigFile } = require("data_paths");
 
 // OAuth configurations for services
 const OAUTH_CONFIGS = {
@@ -51,8 +52,8 @@ module.exports = NodeHelper.create({
 	start: function () {
 		Log.log(`[${this.name}] Node helper starting...`);
 
-		this.configPath = path.join(__dirname, "..", "..", "..", "config", "config.js");
-		this.secretsPath = path.join(__dirname, "..", "..", "..", "config", "secrets.json");
+		this.configPath = getConfigFile();
+		this.secretsPath = resolveDataPath(path.join(__dirname, "..", "..", "..", "config", "secrets.json"), "config/secrets.json");
 		this.serviceConfigs = {};
 
 		// Load secrets if exists
@@ -506,7 +507,7 @@ module.exports = NodeHelper.create({
 
 		// Read API token for companion app setup
 		try {
-			const tokenPath = path.join(__dirname, "..", "..", "..", "config", ".api_token");
+			const tokenPath = resolveDataPath(path.join(__dirname, "..", "..", "..", "config", ".api_token"), "config/.api_token");
 			const tokenData = await fs.readFile(tokenPath, "utf8");
 			const parsed = JSON.parse(tokenData);
 			info.apiToken = parsed.token;
@@ -791,7 +792,7 @@ module.exports = NodeHelper.create({
 			const packagesPath = path.join(__dirname, "..", "..", "..", "config", "packages.json");
 			let packages = [];
 			try {
-				const data = await fs.readFile(packagesPath, "utf8");
+				const data = await fs.readFile(resolveReadPath(packagesPath, "config/packages.json"), "utf8");
 				packages = JSON.parse(data).packages || [];
 			} catch {
 				packages = [];
@@ -812,7 +813,7 @@ module.exports = NodeHelper.create({
 			const packagesPath = path.join(__dirname, "..", "..", "..", "config", "packages.json");
 			let packages = [];
 			try {
-				const data = await fs.readFile(packagesPath, "utf8");
+				const data = await fs.readFile(resolveReadPath(packagesPath, "config/packages.json"), "utf8");
 				packages = JSON.parse(data).packages || [];
 			} catch {
 				packages = [];
@@ -837,7 +838,7 @@ module.exports = NodeHelper.create({
 				addedAt: new Date().toISOString()
 			});
 
-			await fs.writeFile(packagesPath, JSON.stringify({ packages }, null, 2));
+			await fs.writeFile(resolveDataPath(packagesPath, "config/packages.json"), JSON.stringify({ packages }, null, 2));
 
 			this.sendSocketNotification("SETTINGS_PACKAGE_ADDED", {
 				success: true,
@@ -860,7 +861,7 @@ module.exports = NodeHelper.create({
 			const packagesPath = path.join(__dirname, "..", "..", "..", "config", "packages.json");
 			let packages = [];
 			try {
-				const data = await fs.readFile(packagesPath, "utf8");
+				const data = await fs.readFile(resolveReadPath(packagesPath, "config/packages.json"), "utf8");
 				packages = JSON.parse(data).packages || [];
 			} catch {
 				packages = [];
@@ -870,7 +871,7 @@ module.exports = NodeHelper.create({
 			packages = packages.filter((p) => p.tracking.toUpperCase() !== tracking.toUpperCase());
 
 			if (packages.length < original) {
-				await fs.writeFile(packagesPath, JSON.stringify({ packages }, null, 2));
+				await fs.writeFile(resolveDataPath(packagesPath, "config/packages.json"), JSON.stringify({ packages }, null, 2));
 				this.sendSocketNotification("SETTINGS_PACKAGE_REMOVED", { success: true });
 			} else {
 				this.sendSocketNotification("SETTINGS_PACKAGE_REMOVED", {
@@ -921,7 +922,7 @@ module.exports = NodeHelper.create({
 			const locationsPath = path.join(__dirname, "..", "..", "..", "config", "locations.json");
 			let locations = { weather: [], news: [] };
 			try {
-				const data = await fs.readFile(locationsPath, "utf8");
+				const data = await fs.readFile(resolveReadPath(locationsPath, "config/locations.json"), "utf8");
 				locations = JSON.parse(data);
 			} catch {
 				locations = { weather: [], news: [] };
@@ -992,7 +993,7 @@ module.exports = NodeHelper.create({
 			const locationsPath = path.join(__dirname, "..", "..", "..", "config", "locations.json");
 			let locations = { weather: [], news: [] };
 			try {
-				const data = await fs.readFile(locationsPath, "utf8");
+				const data = await fs.readFile(resolveReadPath(locationsPath, "config/locations.json"), "utf8");
 				locations = JSON.parse(data);
 			} catch {
 				locations = { weather: [], news: [] };
@@ -1014,7 +1015,7 @@ module.exports = NodeHelper.create({
 						addedAt: new Date().toISOString()
 					});
 
-					await fs.writeFile(locationsPath, JSON.stringify(locations, null, 2));
+					await fs.writeFile(resolveDataPath(locationsPath, "config/locations.json"), JSON.stringify(locations, null, 2));
 
 					this.sendSocketNotification("SETTINGS_LOCATION_ADDED", {
 						success: true,
@@ -1044,7 +1045,7 @@ module.exports = NodeHelper.create({
 			const locationsPath = path.join(__dirname, "..", "..", "..", "config", "locations.json");
 			let locations = { weather: [], news: [] };
 			try {
-				const data = await fs.readFile(locationsPath, "utf8");
+				const data = await fs.readFile(resolveReadPath(locationsPath, "config/locations.json"), "utf8");
 				locations = JSON.parse(data);
 			} catch {
 				return;
@@ -1056,7 +1057,7 @@ module.exports = NodeHelper.create({
 				locations.news.splice(index, 1);
 			}
 
-			await fs.writeFile(locationsPath, JSON.stringify(locations, null, 2));
+			await fs.writeFile(resolveDataPath(locationsPath, "config/locations.json"), JSON.stringify(locations, null, 2));
 			this.getLocations(); // Refresh
 		} catch (error) {
 			Log.error(`[${this.name}] Failed to remove location:`, error);
@@ -1071,7 +1072,7 @@ module.exports = NodeHelper.create({
 			const locationsPath = path.join(__dirname, "..", "..", "..", "config", "locations.json");
 			let locations = { weather: [], news: [] };
 			try {
-				const data = await fs.readFile(locationsPath, "utf8");
+				const data = await fs.readFile(resolveReadPath(locationsPath, "config/locations.json"), "utf8");
 				locations = JSON.parse(data);
 			} catch {
 				return;
@@ -1082,7 +1083,7 @@ module.exports = NodeHelper.create({
 				locations.weather.unshift(item);
 			}
 
-			await fs.writeFile(locationsPath, JSON.stringify(locations, null, 2));
+			await fs.writeFile(resolveDataPath(locationsPath, "config/locations.json"), JSON.stringify(locations, null, 2));
 			this.getLocations();
 		} catch (error) {
 			Log.error(`[${this.name}] Failed to set primary location:`, error);
