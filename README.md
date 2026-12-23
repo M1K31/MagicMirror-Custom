@@ -401,6 +401,33 @@ export OPENEYE_HOST=http://localhost:8000
 export OPENEYE_TOKEN=your-jwt-token
 ```
 
+#### Keeping data outside the install folder (`MM_DATA_DIR`)
+
+Set `MM_DATA_DIR` to run MagicMirror from a read-only install folder. Everything
+it saves at runtime then goes into that folder. Without it, files stay where they
+always have.
+
+```bash
+export MM_DATA_DIR="$HOME/.magicmirror"
+mkdir -p "$MM_DATA_DIR/config"
+cp config/config.js.sample "$MM_DATA_DIR/config/config.js"
+```
+
+| Location in `MM_DATA_DIR` | Contents |
+|---------------------------|----------|
+| `config/config.js` | Your configuration (unless `MM_CONFIG_FILE` is set) |
+| `config/secrets.json`, `config/.api_token`, `config/users.json` | API keys, API token, users |
+| `config/packages.json`, `config/locations.json` | The shipped defaults are used until you change them |
+| `config/ecosystem.json`, `config/ecosystem-freeze.json` | Ecosystem state |
+| `tokens/<module>/` | Encrypted provider tokens (music, smarthome, packages, fitness) |
+| `state/` | Known network devices, restart marker, module positions |
+| `logs/` | Log file written by `start-mirror.sh` |
+
+`config/` and `tokens/` are readable by your user only. Existing files are not
+moved for you: copy them across if you switch an installed mirror over (encrypted
+tokens are in `modules/default/<module>/`). The update notification module still
+uses Git in a source checkout.
+
 ---
 
 ## 🤖 AI Assistant

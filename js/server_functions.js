@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const Log = require("logger");
+const { getDataDir } = require("./data_paths");
 
 const startUp = new Date();
 
@@ -121,7 +122,8 @@ function getHtml (req, res) {
 	html = html.replace("#TESTMODE#", global.mmTestMode);
 
 	let configFile = "config/config.js";
-	if (typeof global.configuration_file !== "undefined") {
+	// with MM_DATA_DIR the file lies outside the served folders; js/server.js serves it under the default URL
+	if (!getDataDir() && typeof global.configuration_file !== "undefined") {
 		configFile = global.configuration_file;
 	}
 	html = html.replace("#CONFIG_FILE#", configFile);

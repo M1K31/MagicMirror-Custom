@@ -17,6 +17,7 @@ const path = require("path");
 const fs = require("fs");
 const { exec, spawn } = require("child_process");
 const os = require("os");
+const { resolveDataPath } = require("data_paths");
 
 module.exports = NodeHelper.create({
 	/**
@@ -30,7 +31,7 @@ module.exports = NodeHelper.create({
 		this.scanInterval = null;
 		this.speedTestInterval = null;
 		this.connectivityInterval = null;
-		this.knownDevicesPath = path.join(__dirname, ".known_devices.json");
+		this.knownDevicesPath = resolveDataPath(path.join(__dirname, ".known_devices.json"), "state/network-known-devices.json");
 		this.macVendorCache = new Map();
 
 		// Fing/OpenEye integration

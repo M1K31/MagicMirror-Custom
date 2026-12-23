@@ -8,21 +8,10 @@ const { Linter } = require("eslint");
 const rootPath = path.resolve(`${__dirname}/../`);
 const Log = require(`${rootPath}/js/logger.js`);
 const Utils = require(`${rootPath}/js/utils.js`);
+const { getConfigFile } = require(`${rootPath}/js/data_paths.js`);
 
 const linter = new Linter({ configType: "flat" });
 const ajv = new Ajv();
-
-/**
- * Returns a string with path of configuration file.
- * Check if set by environment variable MM_CONFIG_FILE
- * @returns {string} path and filename of the config file
- */
-function getConfigFile () {
-	// FIXME: This function should be in core. Do you want refactor me ;) ?, be good!
-	return path.resolve(
-		process.env.MM_CONFIG_FILE || `${rootPath}/config/config.js`
-	);
-}
 
 /**
  * Checks the config file using eslint.
@@ -61,7 +50,8 @@ function checkConfigFile () {
 			},
 			rules: { "no-undef": "error" }
 		},
-		configFileName
+		// the bare name: ESLint does not match files outside the working directory
+		path.basename(configFileName)
 	);
 
 	if (errors.length === 0) {
