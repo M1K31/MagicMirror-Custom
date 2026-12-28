@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [api] The API token is no longer written to the log, and the file that holds it can only be read by
   the user running the mirror. The token is shown in Settings, on the About tab.
 
+### Fixed
+
+- [ecosystem] A mirror that only answers on its own computer no longer disappears from the Hub a few
+  minutes after it starts
+
 ## [3.1.0] - 2025-12-25
 
 ### Added
