@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [core] The web server no longer serves saved data from the `config` folder. Files such as
   `secrets.json` and `users.json` could be downloaded by any device allowed to open the mirror.
   Scripts, styles, images and fonts in that folder, and modules in its subfolders, are still served.
+- [api] The API token is no longer written to the log, and the file that holds it can only be read by
+  the user running the mirror. The token is shown in Settings, on the About tab.
 
 ## [3.1.0] - 2025-12-25
 
