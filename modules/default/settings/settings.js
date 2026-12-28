@@ -652,7 +652,8 @@ Module.register("settings", {
 
 		return fields
 			.map((field) => {
-				const value = config[field] || "";
+				// Anyone who can save settings chose this value, so it is only shown as text.
+				const value = String(config[field] || "").replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
 				// Passwords and keys stay on the server, which only says that it has them.
 				const isSaved = (config.savedFields || []).includes(field);
 				const isSecret = field.toLowerCase().includes("token") || field.toLowerCase().includes("key") || field.toLowerCase().includes("secret") || field.toLowerCase().includes("password");

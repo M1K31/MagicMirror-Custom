@@ -263,6 +263,17 @@ describe("the service form", () => {
     expect(save()).toEqual({ host: HOST, token: "new" });
   });
 
+  it("shows a saved value as text", () => {
+    const host = `http://x"><img src=y onerror='z'>&amp;`;
+    const form = document.getElementById("config-homeassistant");
+    form.innerHTML = page.createServiceFields("homeassistant", SERVICE, {
+      host
+    });
+
+    expect(form.querySelector("img")).toBeNull();
+    expect(document.getElementById("homeassistant-host").value).toBe(host);
+  });
+
   it("can remove a saved value", () => {
     document.querySelector(".remove-saved-btn").click();
     expect(save()).toEqual({ host: HOST, token: "" });
