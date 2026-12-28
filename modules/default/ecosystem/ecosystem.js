@@ -106,6 +106,7 @@ Module.register("ecosystem", {
 	 */
 	discoveredApps: {},
 	connectedApps: {},
+	approvedApps: {},
 	notificationHistory: [],
 	notificationFeed: [],
 	unreadByApp: {},
@@ -137,6 +138,9 @@ Module.register("ecosystem", {
 		this._alertedCriticalKeys = new Set();
 		this.notificationFeed = [];
 		this.unreadByApp = {};
+
+		// Request the apps approved and connected earlier
+		this.sendSocketNotification("ECOSYSTEM_GET_STATUS");
 
 		// Request initial discovery
 		this.sendSocketNotification("ECOSYSTEM_DISCOVER", {
@@ -188,6 +192,9 @@ Module.register("ecosystem", {
 
 			case "ECOSYSTEM_SYNC_STATUS":
 				this.syncStatus = payload;
+				this.connectedApps = payload.apps || {};
+				this.approvedApps = payload.approved || {};
+				this.sendAppList();
 				this.updateDom();
 				break;
 
@@ -258,13 +265,14 @@ Module.register("ecosystem", {
 		}
 
 		this.discoveredApps = newApps;
+		this.sendAppList();
 
 		// Show notification for new apps
 		if (hasNewApp) {
 			this.sendNotification("SHOW_ALERT", {
 				type: "notification",
 				title: "App Discovered",
-				message: "A companion app was found on your network. Open Settings to configure.",
+				message: "A companion app was found. To connect it, open Settings and go to the Ecosystem tab.",
 				timer: 5000
 			});
 		}
@@ -406,8 +414,18 @@ Module.register("ecosystem", {
 
 		this.sendSocketNotification("ECOSYSTEM_CONNECT", {
 			appId: appId,
-			host: app.host,
-			apiPrefix: app.apiPrefix
+			host: app.host
+		});
+	},
+
+	/**
+	 * Tell other modules which companion apps there are
+	 */
+	sendAppList: function () {
+		this.sendNotification("ECOSYSTEM_APPS", {
+			discovered: this.discoveredApps,
+			connected: this.connectedApps,
+			approved: this.approvedApps
 		});
 	},
 
@@ -662,10 +680,16 @@ Module.register("ecosystem", {
 
 			case "ECOSYSTEM_GET_APPS":
 				// Return discovered apps
-				this.sendNotification("ECOSYSTEM_APPS", {
-					discovered: this.discoveredApps,
-					connected: this.connectedApps
-				});
+				this.sendAppList();
+				break;
+
+			// Settings asks for these after the user confirms them
+			case "ECOSYSTEM_APPROVE_APP":
+				this.sendSocketNotification("ECOSYSTEM_APPROVE_APP", { appId: payload.appId, host: payload.host });
+				break;
+
+			case "ECOSYSTEM_REMOVE_APP":
+				this.sendSocketNotification("ECOSYSTEM_REMOVE_APP", { appId: payload.appId });
 				break;
 		}
 	}

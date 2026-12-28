@@ -14,7 +14,7 @@
 
 const express = require("express");
 const crypto = require("crypto");
-const { chmodSync, promises: fs, writeFileSync } = require("fs");
+const { chmodSync, promises: fs, readFileSync, writeFileSync } = require("fs");
 const path = require("path");
 const Log = require("logger");
 const { resolveDataPath } = require("./data_paths");
@@ -23,15 +23,15 @@ const { resolveDataPath } = require("./data_paths");
  * API Router Factory
  * @param {object} config - MagicMirror configuration
  * @param {object} io - Socket.IO instance for real-time updates
+ * @param {string} apiToken - Token which clients have to send
  * @returns {express.Router} Express router with API endpoints
  */
-function createApiRouter(config, io) {
+function createApiRouter(config, io, apiToken) {
 	const router = express.Router();
 
 	// API configuration
 	const apiConfig = config.api || {};
 	const apiEnabled = apiConfig.enabled !== false;
-	const apiToken = apiConfig.token || generateToken();
 	const apiPrefix = apiConfig.prefix || "/api/v1";
 
 	if (!apiEnabled) {
@@ -505,10 +505,33 @@ function generateToken() {
 }
 
 /**
+ * Get the API token: the one in config.js, else the one generated before, else a new one.
+ * Only a token marked as generated is used again. Earlier versions did not mark theirs and wrote
+ * them to the log, and a token removed from config.js should stop working.
+ * @param {object} config - MagicMirror configuration
+ * @param {string} tokenFilePath - file written by saveApiToken
+ * @returns {{token: string, generated: boolean, createdAt: string}} the token, and how it was made
+ */
+function loadApiToken(config, tokenFilePath) {
+	const createdAt = new Date().toISOString();
+	if (config.api?.token) return { token: config.api.token, generated: false, createdAt };
+
+	try {
+		const saved = JSON.parse(readFileSync(tokenFilePath, "utf8"));
+		if (saved.generated === true && /^[0-9a-f]{64}$/.test(saved.token)) {
+			return { token: saved.token, generated: true, createdAt: saved.createdAt || createdAt };
+		}
+	} catch {
+		// no saved token, or not a readable one
+	}
+	return { token: generateToken(), generated: true, createdAt };
+}
+
+/**
  * Save the API token where the Settings page reads it, readable only by this user.
  * The token is never written to the log.
  * @param {string} tokenFilePath - file to write
- * @param {object} tokenData - token, host, prefix and creation time
+ * @param {object} tokenData - token, whether it was generated, creation time, host and prefix
  */
 function saveApiToken(tokenFilePath, tokenData) {
 	writeFileSync(tokenFilePath, JSON.stringify(tokenData), { mode: 0o600 });
@@ -520,5 +543,6 @@ function saveApiToken(tokenFilePath, tokenData) {
 module.exports = {
 	createApiRouter,
 	generateToken,
+	loadApiToken,
 	saveApiToken
 };

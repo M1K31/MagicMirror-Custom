@@ -337,7 +337,8 @@ MM_ADDRESS=192.168.1.50 ./scripts/install.sh
 
 > **Note:** an open `ipWhitelist` lets any host on your network load the mirror.
 > Only enable LAN mode on a network you trust, or keep `ipWhitelist` populated
-> with the specific devices that should have access.
+> with the specific devices that should have access. The list applies to the page and
+> to its live connection, which also provides the API token shown in Settings.
 
 ### Config file lifecycle
 
@@ -503,6 +504,21 @@ Control your MagicMirror from native mobile apps.
 3. Go to the **About** tab
 4. Copy the **Server Address** and **API Token**
 5. Enter these in your mobile app
+
+The token stays the same when the mirror restarts. To replace it, stop the mirror, delete
+`config/.api_token` (inside `MM_DATA_DIR` if you set it) and start the mirror again. Apps which
+use the old token then need the new one. A token set as `api.token` in `config.js` is replaced there.
+
+### Companion apps on your network
+
+With the `ecosystem` module, the mirror finds apps such as OpenEye by itself. To connect one:
+
+1. Open **Settings** and go to the **Ecosystem** tab
+2. Check the app's name and address, then choose **Approve**
+
+An approved app receives the mirror's API token, so it can control the mirror. **Remove** ends the
+approval; replace the token as well if the app should no longer have access. Settings has no
+sign-in, so anyone who can open the mirror page can approve an app.
 
 ### iOS App (SwiftUI)
 

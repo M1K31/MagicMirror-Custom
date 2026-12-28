@@ -24,9 +24,10 @@ To prevent physical tampering or accidental changes from an ambient touch screen
    ```json
    { "action": "ECOSYSTEM_POLICY_RESUME", "reason": "Privileged policy operations (resume, approve, deny, restrictions off) are forbidden from unauthenticated wall display" }
    ```
-2. **Emergency Kill-Switch (Freeze) Only**: The sole mutation permitted from the ambient display is the **emergency freeze** kill-switch (`ECOSYSTEM_REQUEST_FREEZE`). This allows any occupant to instantly freeze the network mesh in an emergency without requiring prior step-up authentication.
+2. **Emergency Kill-Switch (Freeze) Only**: The only policy change permitted from the ambient display is the **emergency freeze** kill-switch (`ECOSYSTEM_REQUEST_FREEZE`). This allows any occupant to instantly freeze the network mesh in an emergency without requiring prior step-up authentication.
 3. **Resume Requires Step-Up Auth**: Once engaged, resuming from freeze cannot be performed from the mirror; it requires administrative step-up authentication on an authorized personal device.
 4. **Freeze Durability and Hub Authority**: A freeze requested on the display is written to `config/ecosystem-freeze.json` (reason, channel, time, and whether the hub acknowledged it) before the display reports it, so it survives a restart. Until the hub has acknowledged the freeze, the display keeps it and keeps re-sending it; a hub that has not heard of the freeze cannot clear it. **Once the hub has acknowledged a freeze, the hub is authoritative**: if it later reports that the ecosystem is not frozen — including after losing its own state — the display follows it and removes the local record.
+5. **Companion App Approval**: Companion apps are approved on the mirror itself, in **Settings → Ecosystem**. An approved app receives the mirror's API token, at the address shown when it was approved and nowhere else. Settings has no sign-in, so anyone who can open the mirror page can approve an app; use `ipWhitelist` to limit which devices can open it.
 
 ---
 

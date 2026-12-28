@@ -16,7 +16,7 @@ const Log = require("logger");
 const os = require("os");
 const fs = require("fs").promises;
 const path = require("path");
-const { resolveDataPath } = require("data_paths");
+const { resolveDataPath, getConfigFile } = require("data_paths");
 
 const SIBLING_CLIENT = path.resolve(__dirname, "..", "..", "..", "..", "appEcosystem", "ecosystem_client_js");
 
@@ -93,6 +93,30 @@ function buildMagicMirrorCapabilities() {
 	];
 }
 
+/**
+ * Checks an app from the page's list before the mirror looks for it. The port and the path become
+ * part of a URL, so they must not be able to change its address.
+ * @param {object} app - app settings sent by the page
+ * @param {string|undefined} host - the app's address in config.js, the only one which is used
+ * @returns {object|null} the app to look for, or null
+ */
+function checkAppSettings (app, host) {
+	const apiPrefix = app?.apiPrefix ?? "";
+	const ports = [app?.defaultPort, ...(app?.alternativePorts || [])].map(Number).filter((port) => Number.isInteger(port) && port > 0 && port < 65536);
+	if (!/^(\/[\w.~-]+)*\/?$/.test(apiPrefix) || (!host && ports.length === 0)) return null;
+
+	return { ...app, host, apiPrefix, defaultPort: ports[0], alternativePorts: ports.slice(1) };
+}
+
+/**
+ * Leaves out the token of a companion app, which the page does not need.
+ * @param {object} app - a found or connected app
+ * @returns {object} the app, with "paired" telling if there is a token
+ */
+function withoutToken ({ token, ...app }) {
+	return { ...app, paired: Boolean(token) };
+}
+
 module.exports = NodeHelper.create({
 	/**
 	 * Start the node helper
@@ -103,6 +127,8 @@ module.exports = NodeHelper.create({
 		this.configPath = path.join(__dirname, "..", "..", "..", "config");
 		this.ecosystemPath = resolveDataPath(path.join(this.configPath, "ecosystem.json"), "config/ecosystem.json");
 		this.connectedApps = {};
+		// Apps approved in Settings. Only these get the mirror's API token, at the address approved.
+		this.approvedApps = {};
 		this.discoveredApps = {};
 		this._hubClient = null;
 		this._localFrozen = false;
@@ -134,7 +160,7 @@ module.exports = NodeHelper.create({
 		}
 
 		// Load saved ecosystem state
-		this.loadEcosystemState();
+		this._statePromise = this.loadEcosystemState();
 		// Restore a standalone freeze that was active before a restart (hub down),
 		// so a safety Freeze is not silently dropped by a process restart. Policy
 		// polls and freeze requests wait on this promise, so neither can run
@@ -214,6 +240,7 @@ module.exports = NodeHelper.create({
 			const data = await fs.readFile(this.ecosystemPath, "utf8");
 			const state = JSON.parse(data);
 			this.connectedApps = state.connectedApps || {};
+			this.approvedApps = state.approvedApps || {};
 			Log.info(`[${this.name}] Loaded ecosystem state: ${Object.keys(this.connectedApps).length} apps`);
 		} catch {
 			// File doesn't exist yet
@@ -222,17 +249,30 @@ module.exports = NodeHelper.create({
 	},
 
 	/**
-	 * Save ecosystem state to file
+	 * Save ecosystem state to file, one save after the other, so that the last one stays. The file
+	 * holds the apps' tokens, so only this user can read it.
+	 * @returns {Promise<boolean>} whether this state was saved; if not, discoverApps tries again
 	 */
-	saveEcosystemState: async function () {
-		try {
-			await fs.writeFile(this.ecosystemPath, JSON.stringify({
-				connectedApps: this.connectedApps,
-				lastUpdated: new Date().toISOString()
-			}, null, 2));
-		} catch (error) {
-			Log.error(`[${this.name}] Failed to save ecosystem state: ${error.message}`);
-		}
+	saveEcosystemState: function () {
+		const run = async () => {
+			const temporaryPath = `${this.ecosystemPath}.tmp`;
+			try {
+				const state = {
+					connectedApps: this.connectedApps,
+					approvedApps: this.approvedApps,
+					lastUpdated: new Date().toISOString()
+				};
+				await fs.writeFile(temporaryPath, JSON.stringify(state, null, 2), { mode: 0o600 });
+				await fs.rename(temporaryPath, this.ecosystemPath);
+				this._stateUnsaved = false;
+			} catch (error) {
+				this._stateUnsaved = true;
+				Log.error(`[${this.name}] Failed to save ecosystem state: ${error.message}`);
+			}
+			return !this._stateUnsaved;
+		};
+		this._stateWriteChain = Promise.resolve(this._stateWriteChain).then(run);
+		return this._stateWriteChain;
 	},
 
 	/**
@@ -245,7 +285,15 @@ module.exports = NodeHelper.create({
 				break;
 
 			case "ECOSYSTEM_CONNECT":
-				this.connectToApp(payload.appId, payload.host, payload.apiPrefix);
+				this.connectToApp(payload.appId, payload.host);
+				break;
+
+			case "ECOSYSTEM_APPROVE_APP":
+				this.approveApp(payload.appId, payload.host);
+				break;
+
+			case "ECOSYSTEM_REMOVE_APP":
+				this.removeApp(payload.appId);
 				break;
 
 			case "ECOSYSTEM_SYNC_USERS":
@@ -273,7 +321,8 @@ module.exports = NodeHelper.create({
 				break;
 
 			case "ECOSYSTEM_GET_STATUS":
-				this.sendStatus();
+				// The saved apps may still be loading.
+				Promise.resolve(this._statePromise).then(() => this.sendStatus());
 				break;
 
 			// Both return their promise so a caller can wait for the state to be
@@ -323,9 +372,48 @@ module.exports = NodeHelper.create({
 	},
 
 	/**
+	 * Connections the mirror may use. One saved before apps had to be approved, or at another address
+	 * than the approved one, is kept but not used until the app is approved.
+	 * @returns {object} connected apps by their id
+	 */
+	getApprovedConnections: function () {
+		const usable = Object.entries(this.connectedApps).filter(([appId, app]) => {
+			const approved = Object.hasOwn(this.approvedApps, appId) ? this.approvedApps[appId] : null;
+			return approved?.host === app.host && approved?.apiPrefix === app.apiPrefix;
+		});
+		return Object.assign(Object.create(null), Object.fromEntries(usable));
+	},
+
+	/**
+	 * Address of an app in the ecosystem module's settings in config.js
+	 * @param {string} appId - the app
+	 * @returns {string|undefined} the address, if there is one
+	 */
+	getConfiguredHost: function (appId) {
+		try {
+			const { modules } = require(getConfigFile());
+			for (const { module, config } of modules) {
+				if (module === "ecosystem" && config?.apps && Object.hasOwn(config.apps, appId)) return config.apps[appId].host;
+			}
+		} catch (error) {
+			Log.debug(`[${this.name}] No app addresses from the configuration: ${error.message}`);
+		}
+		return undefined;
+	},
+
+	/**
 	 * Discover companion apps on the network
 	 */
-	discoverApps: async function (appConfigs, timeout = 5000) {
+	discoverApps: async function (requestedApps, timeout = 5000) {
+		// A change which could not be saved earlier.
+		if (this._stateUnsaved) await this.saveEcosystemState();
+
+		const appConfigs = {};
+		for (const [appId, app] of Object.entries(requestedApps || {})) {
+			const checked = checkAppSettings(app, this.getConfiguredHost(appId));
+			if (checked) appConfigs[appId] = checked;
+			else Log.warn(`[${this.name}] Skipped ${appId}: its port or apiPrefix is not valid`);
+		}
 		const networks = this.getLocalNetworkInfo();
 		const discovered = {};
 
@@ -358,7 +446,7 @@ module.exports = NodeHelper.create({
 				if (Object.keys(discovered).length > 0) {
 					// Skip manual scanning if ecosystem found apps
 					this.discoveredApps = discovered;
-					this.sendSocketNotification("ECOSYSTEM_APPS_FOUND", { apps: discovered });
+					this.sendFoundApps();
 					return;
 				}
 			} catch (e) {
@@ -376,7 +464,7 @@ module.exports = NodeHelper.create({
 		}
 
 		// Also check saved connections
-		for (const [appId, appInfo] of Object.entries(this.connectedApps)) {
+		for (const [appId, appInfo] of Object.entries(this.getApprovedConnections())) {
 			if (!discovered[appId]) {
 				// Check if still reachable
 				const reachable = await this.checkAppReachable(appInfo.host, appInfo.apiPrefix);
@@ -387,7 +475,15 @@ module.exports = NodeHelper.create({
 		}
 
 		this.discoveredApps = discovered;
-		this.sendSocketNotification("ECOSYSTEM_APPS_FOUND", { apps: discovered });
+		this.sendFoundApps();
+	},
+
+	/**
+	 * Tell the page which apps were found
+	 */
+	sendFoundApps: function () {
+		const apps = Object.entries(this.discoveredApps).map(([appId, app]) => [appId, withoutToken(app)]);
+		this.sendSocketNotification("ECOSYSTEM_APPS_FOUND", { apps: Object.fromEntries(apps) });
 	},
 
 	/**
@@ -491,18 +587,77 @@ module.exports = NodeHelper.create({
 	},
 
 	/**
-	 * Connect to a companion app
+	 * Approve an app which was found, and connect to it
+	 * @param {string} appId - the app
+	 * @param {string} host - the address shown when it was approved
 	 */
-	connectToApp: async function (appId, host, apiPrefix) {
+	approveApp: async function (appId, host) {
+		const app = Object.hasOwn(this.discoveredApps, appId) ? this.discoveredApps[appId] : null;
+		if (!app || app.host !== host) {
+			this.sendSocketNotification("ECOSYSTEM_ERROR", {
+				message: "This app is no longer at that address. Check the list and try again."
+			});
+			this.sendFoundApps();
+			return;
+		}
+
+		this.approvedApps[appId] = {
+			name: app.name,
+			host: app.host,
+			apiPrefix: app.apiPrefix,
+			approvedAt: new Date().toISOString()
+		};
+		Log.info(`[${this.name}] ${appId} was approved at ${app.host}`);
+		if (!(await this.saveEcosystemState())) {
+			this.sendSocketNotification("ECOSYSTEM_ERROR", {
+				message: "The approval could not be saved. If the mirror restarts now, approve the app again."
+			});
+		}
+		await this.connectToApp(appId, app.host);
+		this.sendStatus();
+	},
+
+	/**
+	 * Withdraw an app's approval and disconnect it
+	 * @param {string} appId - the app
+	 */
+	removeApp: async function (appId) {
+		delete this.approvedApps[appId];
+		delete this.connectedApps[appId];
+		Log.info(`[${this.name}] ${appId} was removed`);
+		if (!(await this.saveEcosystemState())) {
+			this.sendSocketNotification("ECOSYSTEM_ERROR", {
+				message: "The removal could not be saved. If the mirror restarts now, the app is approved again. Check that the config folder can be written to."
+			});
+		}
+		this.sendStatus();
+	},
+
+	/**
+	 * Connect to a companion app which was approved at this address
+	 */
+	connectToApp: async function (appId, host) {
+		const approved = Object.hasOwn(this.approvedApps, appId) ? this.approvedApps[appId] : null;
+		if (!approved || approved.host !== host) {
+			this.sendSocketNotification("ECOSYSTEM_ERROR", {
+				message: "Approve this app in Settings, on the Ecosystem tab, before connecting to it."
+			});
+			return;
+		}
+		const { apiPrefix } = approved;
+
 		try {
 			// Get app info and capabilities
 			const info = await this.checkAppReachable(host, apiPrefix);
 			if (!info) {
 				throw new Error("App not reachable");
 			}
+			// It may be removed or approved again at any time while this waits.
+			const isStillApproved = () => this.approvedApps[appId] === approved;
 
 			// Try to establish a connection token exchange
-			const connectionResult = await this.exchangeTokens(host, apiPrefix);
+			const connectionResult = await this.exchangeTokens(host, apiPrefix, isStillApproved);
+			if (!isStillApproved()) return;
 
 			this.connectedApps[appId] = {
 				host: host,
@@ -513,10 +668,11 @@ module.exports = NodeHelper.create({
 			};
 
 			await this.saveEcosystemState();
+			if (!isStillApproved()) return;
 
 			this.sendSocketNotification("ECOSYSTEM_APP_CONNECTED", {
 				appId: appId,
-				...this.connectedApps[appId]
+				...withoutToken(this.connectedApps[appId])
 			});
 		} catch (error) {
 			Log.error(`[${this.name}] Failed to connect to ${appId}: ${error.message}`);
@@ -528,16 +684,24 @@ module.exports = NodeHelper.create({
 
 	/**
 	 * Exchange authentication tokens with companion app
+	 * @param {string} host - the approved address
+	 * @param {string} apiPrefix - path of the app's API
+	 * @param {() => boolean} isStillApproved - checked right before the token is sent
+	 * @returns {Promise<object|null>} the app's answer, or null
 	 */
-	exchangeTokens: async function (host, apiPrefix) {
+	exchangeTokens: async function (host, apiPrefix, isStillApproved) {
 		try {
 			// Read our API token
 			const tokenPath = resolveDataPath(path.join(this.configPath, ".api_token"), "config/.api_token");
 			const tokenData = JSON.parse(await fs.readFile(tokenPath, "utf8"));
 
+			if (!isStillApproved()) return null;
+
 			// Request connection from companion app
 			const response = await fetch(`${host}${apiPrefix}/ecosystem/connect`, {
 				method: "POST",
+				// The approval is for this address, not for one it points to.
+				redirect: "error",
 				headers: {
 					"Content-Type": "application/json"
 				},
@@ -563,7 +727,7 @@ module.exports = NodeHelper.create({
 	 * Sync users with a companion app
 	 */
 	syncUsers: async function (appId, direction) {
-		const app = this.connectedApps[appId];
+		const app = this.getApprovedConnections()[appId];
 		if (!app) {
 			this.sendSocketNotification("ECOSYSTEM_ERROR", {
 				message: `App ${appId} not connected`
@@ -705,7 +869,7 @@ module.exports = NodeHelper.create({
 	 * Sync integrations with a companion app
 	 */
 	syncIntegrations: async function (appId, direction) {
-		const app = this.connectedApps[appId];
+		const app = this.getApprovedConnections()[appId];
 		if (!app) {
 			this.sendSocketNotification("ECOSYSTEM_ERROR", {
 				message: `App ${appId} not connected`
@@ -824,7 +988,7 @@ module.exports = NodeHelper.create({
 		}
 
 		for (const appId of targets || []) {
-			const app = this.connectedApps[appId];
+			const app = this.getApprovedConnections()[appId];
 			if (!app) continue;
 
 			// Check if OpenEye relay is enabled
@@ -1072,7 +1236,8 @@ module.exports = NodeHelper.create({
 		if (this._ecoClient) {
 			try {
 				const peer = await this._ecoClient.discover("openeye");
-				if (peer) {
+				// The Hub may name another address than the approved one.
+				if (peer?.baseUrl === app.host) {
 					const result = await peer.post("/api/notifications/", {
 						type: notification.type,
 						title: notification.title,
@@ -1122,10 +1287,12 @@ module.exports = NodeHelper.create({
 	 * Send current status
 	 */
 	sendStatus: function () {
+		const connected = Object.entries(this.getApprovedConnections()).map(([appId, app]) => [appId, withoutToken(app)]);
 		this.sendSocketNotification("ECOSYSTEM_SYNC_STATUS", {
 			discovered: Object.keys(this.discoveredApps).length,
-			connected: Object.keys(this.connectedApps).length,
-			apps: this.connectedApps,
+			connected: connected.length,
+			apps: Object.fromEntries(connected),
+			approved: this.approvedApps,
 			hub: this._hubClient
 				? {
 					joined: this._hubClient.isJoined,

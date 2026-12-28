@@ -28,6 +28,7 @@ const NodeHelper = Class.extend({
 	 * This method is called when a socket notification arrives.
 	 * @param {string} notification The identifier of the notification.
 	 * @param {*}  payload The payload of the notification.
+	 * A third argument holds the socket it came from, to answer only that client.
 	 */
 	socketNotificationReceived (notification, payload) {
 		Log.log(
@@ -90,7 +91,7 @@ const NodeHelper = Class.extend({
 		io.of(this.name).on("connection", (socket) => {
 			// register catch all.
 			socket.onAny((notification, payload) => {
-				this.socketNotificationReceived(notification, payload);
+				this.socketNotificationReceived(notification, payload, socket);
 			});
 		});
 	}
