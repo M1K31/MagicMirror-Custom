@@ -23,16 +23,15 @@ const { resolveDataPath } = require("./data_paths");
  * API Router Factory
  * @param {object} config - MagicMirror configuration
  * @param {object} io - Socket.IO instance for real-time updates
- * @param {string} [token] - token to accept, the same one that is saved for Settings
  * @returns {express.Router} Express router with API endpoints
  */
-function createApiRouter(config, io, token) {
+function createApiRouter(config, io) {
 	const router = express.Router();
 
 	// API configuration
 	const apiConfig = config.api || {};
 	const apiEnabled = apiConfig.enabled !== false;
-	const apiToken = token || apiConfig.token || generateToken();
+	const apiToken = apiConfig.token || generateToken();
 	const apiPrefix = apiConfig.prefix || "/api/v1";
 
 	if (!apiEnabled) {

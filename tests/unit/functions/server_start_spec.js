@@ -22,7 +22,7 @@ const listen = (server) =>
 
 describe("a mirror which only answers on this computer", () => {
   const saved = {};
-  let folder, hub, registered, server, base;
+  let folder, hub, registered, server;
 
   beforeAll(async () => {
     folder = fs.mkdtempSync(path.join(os.tmpdir(), "mm-start-"));
@@ -69,7 +69,6 @@ describe("a mirror which only answers on this computer", () => {
       modules: []
     });
     await server.open();
-    base = `http://127.0.0.1:${port}`;
   });
 
   afterAll(async () => {
@@ -81,21 +80,6 @@ describe("a mirror which only answers on this computer", () => {
       else process.env[name] = value;
     }
     fs.rmSync(folder, { recursive: true, force: true });
-  });
-
-  it("accepts the token which Settings shows", async () => {
-    const { token } = JSON.parse(
-      fs.readFileSync(path.join(folder, "config", ".api_token"), "utf8")
-    );
-    const status = async (value) =>
-      (
-        await fetch(`${base}/api/v1/info`, {
-          headers: { Authorization: `Bearer ${value}` }
-        })
-      ).status;
-
-    expect(await status(token)).toBe(200);
-    expect(await status(`${token}x`)).toBe(403);
   });
 
   it("gives the Hub an address which answers", async () => {

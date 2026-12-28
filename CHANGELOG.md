@@ -21,7 +21,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- [api] Without a token in `config.js`, the token shown in Settings was refused by the API
 - [ecosystem] A mirror that only answers on its own computer no longer disappears from the Hub a few
   minutes after it starts
 

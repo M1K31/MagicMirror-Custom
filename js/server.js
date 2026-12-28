@@ -198,7 +198,7 @@ function Server (config) {
 			// REST API for mobile apps and remote control
 			const apiPrefix = config.api?.prefix || "/api/v1";
 			const apiToken = config.api?.token || generateToken();
-			app.use(apiPrefix, createApiRouter(config, io, apiToken));
+			app.use(apiPrefix, createApiRouter(config, io));
 			
 			// Save the API token for the Settings module, which shows it for companion app setup
 			if (config.api?.enabled !== false) {
