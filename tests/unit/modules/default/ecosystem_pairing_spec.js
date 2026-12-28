@@ -213,6 +213,38 @@ describe("pairing with a companion app", () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 
+  it("sends no token to an app which is removed before it answers", async () => {
+    await helper.discoverApps(APPS, 100);
+    const answer = global.fetch;
+    global.fetch = jest.fn(async (url, options) => {
+      await helper.removeApp("openeye");
+      return answer(url, options);
+    });
+    await helper.approveApp("openeye", HOST);
+
+    expect(tokenRequests()).toEqual([]);
+  });
+
+  it("saves the latest state when an earlier save takes longer", async () => {
+    const { writeFile } = fs.promises;
+    const slowFirst = jest
+      .spyOn(fs.promises, "writeFile")
+      .mockImplementationOnce(async (...args) => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return writeFile(...args);
+      });
+    helper.approvedApps = { openeye: { host: HOST } };
+    const first = helper.saveEcosystemState();
+    helper.approvedApps = {};
+    await Promise.all([first, helper.saveEcosystemState()]);
+    slowFirst.mockRestore();
+
+    expect(
+      JSON.parse(fs.readFileSync(helper.ecosystemPath, "utf8")).approvedApps
+    ).toEqual({});
+    expect(fs.statSync(helper.ecosystemPath).mode & 0o777).toBe(0o600);
+  });
+
   it("says when the app was approved but did not answer with a token", async () => {
     global.fetch = jest.fn(async (url, { method } = {}) => ({
       ok: method !== "POST",

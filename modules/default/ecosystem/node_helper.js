@@ -249,18 +249,27 @@ module.exports = NodeHelper.create({
 	},
 
 	/**
-	 * Save ecosystem state to file
+	 * Save ecosystem state to file, one save after the other, so that the last one stays. The file
+	 * holds the apps' tokens, so only this user can read it.
+	 * @returns {Promise<void>} resolves when this state is saved
 	 */
-	saveEcosystemState: async function () {
-		try {
-			await fs.writeFile(this.ecosystemPath, JSON.stringify({
-				connectedApps: this.connectedApps,
-				approvedApps: this.approvedApps,
-				lastUpdated: new Date().toISOString()
-			}, null, 2));
-		} catch (error) {
-			Log.error(`[${this.name}] Failed to save ecosystem state: ${error.message}`);
-		}
+	saveEcosystemState: function () {
+		const run = async () => {
+			const temporaryPath = `${this.ecosystemPath}.tmp`;
+			try {
+				const state = {
+					connectedApps: this.connectedApps,
+					approvedApps: this.approvedApps,
+					lastUpdated: new Date().toISOString()
+				};
+				await fs.writeFile(temporaryPath, JSON.stringify(state, null, 2), { mode: 0o600 });
+				await fs.rename(temporaryPath, this.ecosystemPath);
+			} catch (error) {
+				Log.error(`[${this.name}] Failed to save ecosystem state: ${error.message}`);
+			}
+		};
+		this._stateWriteChain = Promise.resolve(this._stateWriteChain).then(run);
+		return this._stateWriteChain;
 	},
 
 	/**
@@ -629,10 +638,11 @@ module.exports = NodeHelper.create({
 			if (!info) {
 				throw new Error("App not reachable");
 			}
+			// It may have been removed or approved again meanwhile.
+			if (this.approvedApps[appId] !== approved) return;
 
 			// Try to establish a connection token exchange
 			const connectionResult = await this.exchangeTokens(host, apiPrefix);
-			// It may have been removed or approved again meanwhile.
 			if (this.approvedApps[appId] !== approved) return;
 
 			this.connectedApps[appId] = {
