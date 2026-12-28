@@ -397,11 +397,10 @@ function createApiRouter(config, io, apiToken) {
 
 			await fs.writeFile(secretsPath, JSON.stringify(secrets, null, 2));
 
-			// Notify settings module
+			// Tell the pages, without the values: they may be passwords or keys
 			io.emit("REMOTE_ACTION", {
 				action: "SERVICE_UPDATED",
-				service: serviceName,
-				config: serviceConfig
+				service: serviceName
 			});
 
 			res.json({
@@ -424,8 +423,7 @@ function createApiRouter(config, io, apiToken) {
 
 		io.emit("REMOTE_ACTION", {
 			action: "TEST_SERVICE",
-			service: serviceName,
-			config: req.body
+			service: serviceName
 		});
 
 		res.json({

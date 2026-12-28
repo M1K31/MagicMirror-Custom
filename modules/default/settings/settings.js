@@ -165,6 +165,7 @@ Module.register("settings", {
 				break;
 
 			case "SETTINGS_SAVED":
+				if (payload.service) this.serviceConfigs[payload.service] = payload.config;
 				this.showNotification("Settings saved successfully", "success");
 				break;
 
@@ -652,6 +653,8 @@ Module.register("settings", {
 		return fields
 			.map((field) => {
 				const value = config[field] || "";
+				// Passwords and keys stay on the server, which only says that it has them.
+				const isSaved = (config.savedFields || []).includes(field);
 				const isSecret = field.toLowerCase().includes("token") || field.toLowerCase().includes("key") || field.toLowerCase().includes("secret") || field.toLowerCase().includes("password");
 
 				return `
@@ -661,8 +664,10 @@ Module.register("settings", {
 						   id="${key}-${field}" 
 						   name="${field}"
 						   value="${value}"
-						   placeholder="Enter ${this.formatFieldName(field).toLowerCase()}"
+						   placeholder="${isSaved ? "Saved. Leave empty to keep it" : `Enter ${this.formatFieldName(field).toLowerCase()}`}"
+						   ${isSaved ? 'data-saved="true"' : ""}
 						   autocomplete="off">
+					${isSaved ? `<button type="button" class="remove-saved-btn" data-input="${key}-${field}">Remove saved value</button>` : ""}
 				</div>
 			`;
 			})
@@ -1473,6 +1478,8 @@ Module.register("settings", {
 			});
 		});
 
+		this.attachSavedValueButtons();
+
 		// Save buttons
 		document.querySelectorAll(".save-btn").forEach((btn) => {
 			btn.addEventListener("click", (e) => {
@@ -1833,22 +1840,41 @@ Module.register("settings", {
 	},
 
 	/**
+	 * Read the values of a service's form. A saved value which was not typed again is left out, and
+	 * the server then uses the one it has.
+	 * @param {Element} configDiv - the element with the service's fields
+	 * @returns {object} the values by field name
+	 */
+	readServiceFields: function (configDiv) {
+		const inputs = [...configDiv.querySelectorAll("input")];
+		return Object.fromEntries(inputs.filter((input) => input.value || !input.dataset.saved).map((input) => [input.name, input.value]));
+	},
+
+	/**
+	 * Let the "Remove saved value" buttons work
+	 */
+	attachSavedValueButtons: function () {
+		document.querySelectorAll(".remove-saved-btn").forEach((btn) => {
+			btn.addEventListener("click", () => {
+				const input = document.getElementById(btn.dataset.input);
+				delete input.dataset.saved;
+				input.value = "";
+				input.placeholder = "Removed when you save";
+				btn.remove();
+			});
+		});
+	},
+
+	/**
 	 * Save service configuration
 	 */
 	saveServiceConfig: function (service) {
 		const configDiv = document.getElementById(`config-${service}`);
 		if (!configDiv) return;
 
-		const inputs = configDiv.querySelectorAll("input");
-		const config = {};
-
-		inputs.forEach((input) => {
-			config[input.name] = input.value;
-		});
-
 		this.sendSocketNotification("SETTINGS_SAVE_SERVICE", {
 			service: service,
-			config: config
+			config: this.readServiceFields(configDiv)
 		});
 	},
 
@@ -1866,16 +1892,9 @@ Module.register("settings", {
 	 */
 	testConnection: function (service) {
 		const configDiv = document.getElementById(`config-${service}`);
-		const inputs = configDiv ? configDiv.querySelectorAll("input") : [];
-		const config = {};
-
-		inputs.forEach((input) => {
-			config[input.name] = input.value;
-		});
-
 		this.sendSocketNotification("SETTINGS_TEST_CONNECTION", {
 			service: service,
-			config: config
+			config: configDiv ? this.readServiceFields(configDiv) : {}
 		});
 	},
 

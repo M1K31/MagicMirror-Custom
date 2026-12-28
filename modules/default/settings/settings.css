@@ -338,6 +338,16 @@
 	color: rgba(255, 255, 255, 0.3);
 }
 
+.remove-saved-btn {
+	align-self: flex-start;
+	padding: 4px 0;
+	background: none;
+	border: none;
+	color: #4fc3f7;
+	font-size: 12px;
+	cursor: pointer;
+}
+
 /* Buttons */
 .btn {
 	padding: 10px 16px;

@@ -45,6 +45,26 @@ const OAUTH_CONFIGS = {
 	}
 };
 
+// Saved values which Settings shows. Any other one may be a password or a key.
+const SHOWN_FIELDS = ["host", "location", "projectId", "clientId"];
+
+/**
+ * Describe a saved service for the page: the values it may show, and only the names of the others
+ * @param {object} config - the saved service
+ * @returns {object} the shown values, "connected" and "savedFields"
+ */
+function describeService(config) {
+	const { connected, updatedAt, ...values } = config;
+	const shown = { connected: Boolean(connected), savedFields: [] };
+	for (const [field, value] of Object.entries(values)) {
+		if (value === "" || value === null || value === undefined) continue;
+		// An address can hold a password too: http://user:password@host or http://host?key=...
+		if (SHOWN_FIELDS.includes(field) && typeof value === "string" && !/[@?]/.test(value)) shown[field] = value;
+		else shown.savedFields.push(field);
+	}
+	return shown;
+}
+
 module.exports = NodeHelper.create({
 	/**
 	 * Start the node helper
@@ -92,7 +112,7 @@ module.exports = NodeHelper.create({
 	socketNotificationReceived: function (notification, payload, socket) {
 		switch (notification) {
 			case "SETTINGS_GET_CONFIG":
-				this.sendServiceConfigs();
+				this.sendServiceConfigs(socket);
 				break;
 
 			case "SETTINGS_GET_MODULES":
@@ -172,12 +192,32 @@ module.exports = NodeHelper.create({
 	},
 
 	/**
-	 * Send current service configurations
+	 * Send the saved services, without passwords and keys, to the client which asked
+	 * @param {object} socket - the client's socket
 	 */
-	sendServiceConfigs: function () {
-		this.sendSocketNotification("SETTINGS_CONFIG", {
-			services: this.serviceConfigs
-		});
+	sendServiceConfigs: function (socket) {
+		// The file also holds keys of other modules, which are not services.
+		const services = Object.entries(this.serviceConfigs)
+			.filter(([, config]) => config && typeof config === "object")
+			.map(([service, config]) => [service, describeService(config)]);
+		socket.emit("SETTINGS_CONFIG", { services: Object.fromEntries(services) });
+	},
+
+	/**
+	 * Add the saved values which the page left out, since it does not have them. They belong to the
+	 * saved address, so they are not used for another one.
+	 * @param {string} service - the service
+	 * @param {object} config - the values from the page
+	 * @returns {object} the complete values
+	 */
+	addSavedValues: function (service, config) {
+		const saved = Object.hasOwn(this.serviceConfigs, service) ? this.serviceConfigs[service] : {};
+		const complete = { ...saved, ...config };
+		const isLeftOut = (field) => !Object.hasOwn(config || {}, field);
+		if ((complete.host || "") !== (saved.host || "") && describeService(saved).savedFields.some(isLeftOut)) {
+			throw new Error("The address changed. Enter the saved values again, or remove them.");
+		}
+		return complete;
 	},
 
 	/**
@@ -214,14 +254,16 @@ module.exports = NodeHelper.create({
 	saveServiceConfig: async function (service, config) {
 		try {
 			this.serviceConfigs[service] = {
-				...this.serviceConfigs[service],
-				...config,
+				...this.addSavedValues(service, config),
 				updatedAt: new Date().toISOString()
 			};
 
 			const saved = await this.saveSecrets();
 			if (saved) {
-				this.sendSocketNotification("SETTINGS_SAVED", { service });
+				this.sendSocketNotification("SETTINGS_SAVED", {
+					service,
+					config: describeService(this.serviceConfigs[service])
+				});
 			} else {
 				throw new Error("Failed to write secrets file");
 			}
@@ -235,8 +277,9 @@ module.exports = NodeHelper.create({
 	/**
 	 * Test service connection
 	 */
-	testConnection: async function (service, config) {
+	testConnection: async function (service, values) {
 		try {
+			const config = this.addSavedValues(service, values);
 			let success = false;
 			let error = null;
 
@@ -570,7 +613,8 @@ module.exports = NodeHelper.create({
 
 				if (pairedDevices.length > 0) {
 					this.sendSocketNotification("HOMEKIT_DEVICES", {
-						devices: pairedDevices.map((d) => ({ ...d, paired: true }))
+						// Without the pairing keys
+						devices: pairedDevices.map(({ id, name, address, port, category }) => ({ id, name, address, port, category, paired: true }))
 					});
 				} else {
 					this.sendSocketNotification("HOMEKIT_ERROR", {
