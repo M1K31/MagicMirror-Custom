@@ -191,6 +191,28 @@ describe("pairing with a companion app", () => {
     expect(lastSent("ECOSYSTEM_SYNC_STATUS").apps).toEqual({});
   });
 
+  it("relays a notification to the approved address, even if the Hub names another", async () => {
+    await helper.discoverApps(APPS, 100);
+    await helper.approveApp("openeye", HOST);
+    const post = jest.fn(async () => ({ ok: true }));
+    const relay = () =>
+      helper.relayNotification({ title: "x" }, ["openeye"], {
+        openeye: { enabled: true }
+      });
+    requests = [];
+
+    helper._ecoClient = {
+      discover: async () => ({ baseUrl: "http://other.example", post })
+    };
+    await relay();
+    expect(post).not.toHaveBeenCalled();
+    expect(requests.map(({ url }) => new URL(url).origin)).toEqual([HOST]);
+
+    helper._ecoClient = { discover: async () => ({ baseUrl: HOST, post }) };
+    await relay();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it("says when the app was approved but did not answer with a token", async () => {
     global.fetch = jest.fn(async (url, { method } = {}) => ({
       ok: method !== "POST",

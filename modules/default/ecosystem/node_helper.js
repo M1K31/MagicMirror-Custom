@@ -1205,7 +1205,8 @@ module.exports = NodeHelper.create({
 		if (this._ecoClient) {
 			try {
 				const peer = await this._ecoClient.discover("openeye");
-				if (peer) {
+				// The Hub may name another address than the approved one.
+				if (peer?.baseUrl === app.host) {
 					const result = await peer.post("/api/notifications/", {
 						type: notification.type,
 						title: notification.title,
