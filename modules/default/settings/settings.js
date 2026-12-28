@@ -131,6 +131,7 @@ Module.register("settings", {
 		this.modules = [];
 		this.autoHideTimer = null;
 		this.systemInfo = {};
+		this.companionApps = null;
 		this.trackedPackages = [];
 		this.weatherLocations = [];
 		this.newsLocations = [];
@@ -268,6 +269,16 @@ Module.register("settings", {
 					this.updateSystemInfoDisplay();
 				}
 				break;
+		}
+	},
+
+	/**
+	 * Handle notifications from other modules
+	 */
+	notificationReceived: function (notification, payload) {
+		if (notification === "ECOSYSTEM_APPS") {
+			this.companionApps = payload;
+			this.updateCompanionApps();
 		}
 	},
 
@@ -973,7 +984,7 @@ Module.register("settings", {
 			<div class="ecosystem-category">
 				<h3><i class="fas fa-satellite-dish"></i> Companion Apps</h3>
 				<p class="category-description">Apps discovered on your network that can be integrated with MagicMirror³</p>
-				<div class="discovered-apps" id="discovered-apps">
+				<div class="discovered-apps" id="discovered-apps" aria-live="polite">
 					<div class="scanning">
 						<i class="fas fa-radar fa-spin"></i>
 						<span>Scanning network for companion apps...</span>
@@ -1104,10 +1115,115 @@ Module.register("settings", {
 
 		// Request app discovery
 		setTimeout(() => {
+			this.updateCompanionApps();
 			this.sendNotification("ECOSYSTEM_GET_APPS", {});
 		}, 100);
 
 		return section;
+	},
+
+	/**
+	 * Show the companion apps, with a button to approve or remove each one
+	 */
+	updateCompanionApps: function () {
+		const list = document.getElementById("discovered-apps");
+		if (!list) return;
+
+		if (MM.getModules().withClass("ecosystem").length === 0) {
+			this.showCompanionHint(list, "To find companion apps, add the ecosystem module to config.js.");
+			return;
+		}
+		// Nothing has been reported yet, so the list still says that it is scanning.
+		if (!this.companionApps) return;
+
+		const { discovered = {}, connected = {}, approved = {} } = this.companionApps;
+		const appIds = [...new Set([...Object.keys(discovered), ...Object.keys(approved), ...Object.keys(connected)])];
+		if (appIds.length === 0) {
+			this.showCompanionHint(list, "No companion apps found yet.");
+			return;
+		}
+		// Keep the keyboard focus, since the list is drawn again after every scan.
+		const { appId: focusedApp, action: focusedAction } = document.activeElement?.dataset || {};
+		list.replaceChildren(...appIds.map((appId) => this.createCompanionRow(appId, discovered[appId], connected[appId], approved[appId])));
+		if (focusedApp) {
+			const buttons = [...list.querySelectorAll("button")].filter((button) => button.dataset.appId === focusedApp);
+			(buttons.find((button) => button.dataset.action === focusedAction) || buttons[0])?.focus();
+		}
+	},
+
+	/**
+	 * Show a line of text in place of the companion apps
+	 */
+	showCompanionHint: function (list, text) {
+		const hint = document.createElement("p");
+		hint.className = "category-description";
+		hint.textContent = text;
+		list.replaceChildren(hint);
+	},
+
+	/**
+	 * Create the row of a companion app. Names and addresses come from the network, so they are only added as text.
+	 */
+	createCompanionRow: function (appId, found, connected, approved) {
+		const name = found?.name || approved?.name || connected?.name || appId;
+		// An app found at another address needs a new approval.
+		const moved = Boolean(found && approved && found.host !== approved.host);
+		const known = !moved && Boolean(approved || connected);
+		const host = moved ? found.host : (approved || connected || found).host;
+
+		let status = "Not approved";
+		if (moved) status = "At a new address, not approved";
+		else if (connected?.paired) status = "Connected";
+		else if (approved) status = "Approved, but the app has not accepted the connection";
+		else if (connected) status = "Connected without a token";
+
+		const row = document.createElement("div");
+		row.className = "companion-app";
+		const details = document.createElement("div");
+		details.className = "method-details";
+		for (const [className, text] of [["method-name", name], ["method-description", host], ["method-description companion-status", status]]) {
+			const line = document.createElement("span");
+			line.className = className;
+			line.textContent = text;
+			details.appendChild(line);
+		}
+		row.appendChild(details);
+
+		const addButton = (action, label, style, onClick) => {
+			const button = document.createElement("button");
+			button.className = `btn ${style}`;
+			button.textContent = label;
+			button.setAttribute("aria-label", `${label} ${name}`);
+			button.dataset.appId = appId;
+			button.dataset.action = action;
+			button.addEventListener("click", onClick);
+			row.appendChild(button);
+		};
+		if (found && !(known && connected?.paired)) {
+			addButton("approve", known && approved ? "Try Again" : "Approve", "btn-primary", () => this.approveCompanionApp(appId, name, found.host));
+		}
+		if (approved || connected) {
+			addButton("remove", "Remove", "btn-secondary", () => this.removeCompanionApp(appId, name));
+		}
+		return row;
+	},
+
+	/**
+	 * Approve a companion app, after asking
+	 */
+	approveCompanionApp: function (appId, name, host) {
+		if (confirm(`Approve ${name} at ${host}?\n\nThe app gets this mirror's API token, so it can control the mirror. The mirror may also share its list of users with the app.`)) {
+			this.sendNotification("ECOSYSTEM_APPROVE_APP", { appId, host });
+		}
+	},
+
+	/**
+	 * Remove a companion app, after asking
+	 */
+	removeCompanionApp: function (appId, name) {
+		if (confirm(`Remove ${name}?\n\nThe mirror stops sharing with it. The app keeps the API token it was given until you replace that token.`)) {
+			this.sendNotification("ECOSYSTEM_REMOVE_APP", { appId });
+		}
 	},
 
 	/**
@@ -1315,27 +1431,21 @@ Module.register("settings", {
 			app: "magicmirror"
 		});
 
-		// Generate QR code using the QRCode library if available, otherwise use API
-		if (typeof QRCode !== "undefined") {
-			container.innerHTML = "";
-			new QRCode(container, {
-				text: connectionData,
-				width: 180,
-				height: 180,
-				colorDark: "#ffffff",
-				colorLight: "transparent",
-				correctLevel: QRCode.CorrectLevel.M
-			});
-		} else {
-			// Fallback: Use Google Charts API for QR generation
-			const encodedData = encodeURIComponent(connectionData);
-			container.innerHTML = `
-				<img src="https://chart.googleapis.com/chart?cht=qr&chs=180x180&chl=${encodedData}&chco=FFFFFF" 
-					 alt="QR Code" 
-					 style="background: white; border-radius: 8px; padding: 8px;">
-				<p style="font-size: 11px; margin-top: 8px;">Scan with companion app</p>
-			`;
+		// Without the QRCode library there is no code to show. The token must not go to an online service.
+		if (typeof QRCode === "undefined") {
+			container.closest(".qr-section").hidden = true;
+			return;
 		}
+
+		container.innerHTML = "";
+		new QRCode(container, {
+			text: connectionData,
+			width: 180,
+			height: 180,
+			colorDark: "#ffffff",
+			colorLight: "transparent",
+			correctLevel: QRCode.CorrectLevel.M
+		});
 
 		// Store data for copy functionality
 		container.dataset.qrData = connectionData;

@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `MM_DATA_DIR` environment variable to keep all runtime data outside the install folder
+- [settings] The Ecosystem tab lists the companion apps which were found, with a button to approve or
+  remove each one
 
 ### Security
 
@@ -18,11 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Scripts, styles, images and fonts in that folder, and modules in its subfolders, are still served.
 - [api] The API token is no longer written to the log, and the file that holds it can only be read by
   the user running the mirror. The token is shown in Settings, on the About tab.
+- [core] `ipWhitelist` and the list of allowed pages now also apply to the mirror's live connections
+- [settings] The API token is sent only to the page which asks for it. It is no longer sent to an online
+  service to draw a QR code.
+- [ecosystem] The API token is given only to companion apps approved in Settings
 
 ### Fixed
 
 - [ecosystem] A mirror that only answers on its own computer no longer disappears from the Hub a few
   minutes after it starts
+- [api] The token shown in Settings is accepted by the API, and stays the same after a restart. Tokens
+  from earlier versions are replaced once.
 
 ## [3.1.0] - 2025-12-25
 

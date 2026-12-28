@@ -1434,6 +1434,40 @@
 	color: #4fc3f7;
 }
 
+.companion-app {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 16px;
+	background: rgba(255, 255, 255, 0.05);
+	border-radius: 8px;
+}
+
+.companion-app .method-details {
+	text-align: left;
+	flex: 1 1 200px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.companion-app .companion-status {
+	color: rgba(255, 255, 255, 0.8);
+}
+
+.companion-app .btn {
+	min-height: 44px;
+}
+
+.companion-app .btn:focus-visible {
+	outline: 2px solid #4fc3f7;
+	outline-offset: 2px;
+}
+
+.qr-section[hidden] {
+	display: none;
+}
+
 /* Notification Settings */
 .notification-settings {
 	display: flex;

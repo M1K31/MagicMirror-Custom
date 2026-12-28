@@ -49,10 +49,8 @@ api: {
 
 ### 2. Get the Token
 
-When MagicMirror starts, look for this in the console:
-```
-[API] Token for remote access: <your-token>
-```
+On the mirror, open **Settings** and go to the **About** tab. The token stays the same when the
+mirror restarts.
 
 Or set a custom token:
 ```javascript
