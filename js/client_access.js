@@ -24,6 +24,24 @@ function isOriginAllowed(config, port, origin) {
 }
 
 /**
+ * Checks if a request may open a Socket.IO connection, apart from the client's address.
+ * Browsers leave out the Origin header when a page loads something as a script or an image, so a
+ * missing one is not enough to tell the mirror's own page from another site.
+ * @param {object} config - the mirror's configuration
+ * @param {number|string} port - port the mirror listens on
+ * @param {object} req - the request
+ * @returns {boolean} true if the connection may be opened
+ */
+function isSocketRequestAllowed(config, port, req) {
+  const { origin, "sec-fetch-site": site } = req.headers;
+  if (origin) return isOriginAllowed(config, port, origin);
+
+  // "j" asks for an answer which runs as a script. The mirror's page never does.
+  if (new URL(req.url, "http://localhost").searchParams.has("j")) return false;
+  return site !== "cross-site" && site !== "same-site";
+}
+
+/**
  * Checks a client's address against config.ipWhitelist. An empty list allows every address.
  * @param {object} config - the mirror's configuration
  * @param {object} req - the request
@@ -34,4 +52,8 @@ function checkClientAddress(config, req, callback) {
   ipfilter(config.ipWhitelist, { mode, log: false })(req, null, callback);
 }
 
-module.exports = { checkClientAddress, isOriginAllowed };
+module.exports = {
+  checkClientAddress,
+  isOriginAllowed,
+  isSocketRequestAllowed
+};

@@ -102,6 +102,26 @@ function join(headers = {}) {
   });
 }
 
+/**
+ * Starts a connection over plain HTTP. fetch() sets some of these headers itself.
+ * @param {string} query - query string
+ * @param {object} headers - request headers
+ * @returns {Promise<number>} the status code
+ */
+const poll = (query, headers) =>
+  new Promise((resolve, reject) => {
+    http
+      .get(
+        `http://127.0.0.1:${port}/socket.io/?${query}`,
+        { headers },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        }
+      )
+      .on("error", reject);
+  });
+
 const tokenFile = () => path.join(folder, "config", ".api_token");
 const readToken = () => JSON.parse(fs.readFileSync(tokenFile(), "utf8"));
 const callApi = async (token) =>
@@ -171,6 +191,39 @@ describe("socket connections", () => {
       );
     }
   );
+
+  it.each([
+    ["loaded as a script", "EIO=3&transport=polling&j=0", {}],
+    [
+      "sent by another site",
+      "EIO=4&transport=polling",
+      { "Sec-Fetch-Site": "cross-site" }
+    ],
+    [
+      "sent by another port of this computer",
+      "EIO=4&transport=polling",
+      { "Sec-Fetch-Site": "same-site" }
+    ]
+  ])(
+    "are refused for a request without an origin which is %s",
+    async (name, query, headers) => {
+      await startMirror();
+      expect(await poll(query, headers)).toBe(403);
+    }
+  );
+
+  it.each([
+    [
+      "the mirror's own page",
+      "EIO=4&transport=polling",
+      { "Sec-Fetch-Site": "same-origin" }
+    ],
+    ["another program", "EIO=4&transport=polling", {}],
+    ["an older client", "EIO=3&transport=polling", {}]
+  ])("are accepted without an origin for %s", async (name, query, headers) => {
+    await startMirror();
+    expect(await poll(query, headers)).toBe(200);
+  });
 
   it("are accepted for the mirror's own page and for the origins in corsOrigins", async () => {
     await startMirror({ corsOrigins: ["https://mirror.example"] });

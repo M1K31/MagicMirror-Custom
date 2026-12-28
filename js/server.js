@@ -5,7 +5,7 @@ const path = require("node:path");
 const express = require("express");
 const helmet = require("helmet");
 const socketio = require("socket.io");
-const { checkClientAddress, isOriginAllowed } = require("./client_access");
+const { checkClientAddress, isOriginAllowed, isSocketRequestAllowed } = require("./client_access");
 const { serveConfigFolder } = require("./config_folder");
 const Log = require("logger");
 const {
@@ -61,7 +61,7 @@ function Server (config) {
 				// Socket.IO answers before Express does, so the checks below for web pages do not cover it.
 				allowRequest: (req, callback) => {
 					checkClientAddress(config, req, (err) => {
-						const allowed = !err && isOriginAllowed(config, port, req.headers.origin);
+						const allowed = !err && isSocketRequestAllowed(config, port, req);
 						if (err) Log.log(err.message);
 						callback(allowed ? null : "Not allowed", allowed);
 					});
