@@ -205,7 +205,9 @@ describe("the service form", () => {
   let page;
 
   beforeEach(() => {
-    const { window } = new JSDOM('<div id="config-homeassistant"></div>');
+    const { window } = new JSDOM(
+      '<div id="config-homeassistant"></div><div id="config-openeye"><input name="token" value="half-typed"></div>'
+    );
     let registered;
     const globals = {
       document: window.document,
@@ -225,6 +227,7 @@ describe("the service form", () => {
     );
     page = {
       ...registered,
+      config: { services: { homeassistant: SERVICE, openeye: SERVICE } },
       serviceConfigs: {},
       showNotification: jest.fn(),
       sendSocketNotification: (name, payload) => sent.push({ name, payload })
@@ -261,6 +264,23 @@ describe("the service form", () => {
 
     token().value = "new";
     expect(save()).toEqual({ host: HOST, token: "new" });
+  });
+
+  it("does not keep a typed value once it is saved", () => {
+    token().value = "new";
+    save();
+    page.socketNotificationReceived("SETTINGS_SAVED", {
+      service: "homeassistant",
+      config: { host: HOST, savedFields: ["token"] }
+    });
+
+    expect(token().value).toBe("");
+    expect(save()).toEqual({ host: HOST });
+    expect(document.querySelector("#config-openeye input").value).toBe(
+      "half-typed"
+    );
+    document.querySelector(".remove-saved-btn").click();
+    expect(save()).toEqual({ host: HOST, token: "" });
   });
 
   it("shows a saved value as text", () => {

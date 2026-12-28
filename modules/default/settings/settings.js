@@ -165,7 +165,7 @@ Module.register("settings", {
 				break;
 
 			case "SETTINGS_SAVED":
-				if (payload.service) this.serviceConfigs[payload.service] = payload.config;
+				if (payload.service) this.updateServiceFields(payload.service, payload.config);
 				this.showNotification("Settings saved successfully", "success");
 				break;
 
@@ -1852,10 +1852,25 @@ Module.register("settings", {
 	},
 
 	/**
-	 * Let the "Remove saved value" buttons work
+	 * Show a service as it was saved. This also takes the typed passwords and keys out of the page.
+	 * @param {string} key - the service
+	 * @param {object} config - what the server says about the saved service
 	 */
-	attachSavedValueButtons: function () {
-		document.querySelectorAll(".remove-saved-btn").forEach((btn) => {
+	updateServiceFields: function (key, config) {
+		this.serviceConfigs[key] = config;
+		const service = this.config.services[key];
+		const configDiv = document.getElementById(`config-${key}`);
+		if (!service || !configDiv) return;
+		configDiv.innerHTML = this.createServiceFields(key, service, config);
+		this.attachSavedValueButtons(configDiv);
+	},
+
+	/**
+	 * Let the "Remove saved value" buttons work
+	 * @param {Element|Document} container - where to look for them
+	 */
+	attachSavedValueButtons: function (container = document) {
+		container.querySelectorAll(".remove-saved-btn").forEach((btn) => {
 			btn.addEventListener("click", () => {
 				const input = document.getElementById(btn.dataset.input);
 				delete input.dataset.saved;
