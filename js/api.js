@@ -14,7 +14,7 @@
 
 const express = require("express");
 const crypto = require("crypto");
-const fs = require("fs").promises;
+const { chmodSync, promises: fs, writeFileSync } = require("fs");
 const path = require("path");
 const Log = require("logger");
 const { resolveDataPath } = require("./data_paths");
@@ -505,17 +505,20 @@ function generateToken() {
 }
 
 /**
- * Print API token for initial setup
+ * Save the API token where the Settings page reads it, readable only by this user.
+ * The token is never written to the log.
+ * @param {string} tokenFilePath - file to write
+ * @param {object} tokenData - token, host, prefix and creation time
  */
-function logApiToken(token) {
-	Log.info("═══════════════════════════════════════════════════════════");
-	Log.info("  MagicMirror API Token (save this for mobile app setup):");
-	Log.info(`  ${token}`);
-	Log.info("═══════════════════════════════════════════════════════════");
+function saveApiToken(tokenFilePath, tokenData) {
+	writeFileSync(tokenFilePath, JSON.stringify(tokenData), { mode: 0o600 });
+	// The mode above only applies to a new file.
+	chmodSync(tokenFilePath, 0o600);
+	Log.info("[API] API token ready. To see it, open Settings and go to the About tab.");
 }
 
 module.exports = {
 	createApiRouter,
 	generateToken,
-	logApiToken
+	saveApiToken
 };

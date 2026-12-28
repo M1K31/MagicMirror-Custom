@@ -16,7 +16,7 @@ const {
 	getStartup,
 	getEnvVars
 } = require("./server_functions");
-const { createApiRouter, logApiToken, generateToken } = require("./api");
+const { createApiRouter, saveApiToken, generateToken } = require("./api");
 
 const { resolveDataPath, serveDataFiles } = require("./data_paths");
 
@@ -199,19 +199,15 @@ function Server (config) {
 			const apiToken = config.api?.token || generateToken();
 			app.use(apiPrefix, createApiRouter(config, io));
 			
-			// Log API token on first startup for setup and save to file for Settings module
+			// Save the API token for the Settings module, which shows it for companion app setup
 			if (config.api?.enabled !== false) {
-				logApiToken(apiToken);
-				// Save token to file so Settings module can display it
 				const tokenFilePath = resolveDataPath(path.join(__dirname, "..", "config", ".api_token"), "config/.api_token");
-				const tokenData = JSON.stringify({
+				saveApiToken(tokenFilePath, {
 					token: apiToken,
 					host: `${config.address || "localhost"}:${port}`,
 					prefix: apiPrefix,
 					createdAt: new Date().toISOString()
 				});
-				fs.writeFileSync(tokenFilePath, tokenData);
-				Log.info("[API] Token saved for companion app setup");
 			}
 
 			// Ecosystem integration (standalone no-op when registry unavailable)
