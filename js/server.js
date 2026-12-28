@@ -17,6 +17,7 @@ const {
 	getEnvVars
 } = require("./server_functions");
 const { createApiRouter, saveApiToken, generateToken } = require("./api");
+const { getHubAddress } = require("./ecosystem_address");
 
 const { resolveDataPath, serveDataFiles } = require("./data_paths");
 
@@ -197,7 +198,7 @@ function Server (config) {
 			// REST API for mobile apps and remote control
 			const apiPrefix = config.api?.prefix || "/api/v1";
 			const apiToken = config.api?.token || generateToken();
-			app.use(apiPrefix, createApiRouter(config, io));
+			app.use(apiPrefix, createApiRouter(config, io, apiToken));
 			
 			// Save the API token for the Settings module, which shows it for companion app setup
 			if (config.api?.enabled !== false) {
@@ -218,6 +219,8 @@ function Server (config) {
 					servicePort: parseInt(port) || 8080,
 					healthEndpoint: "/api/v1/health",
 				});
+				const hubAddress = getHubAddress(config.address, eco.config.registryUrl);
+				if (hubAddress) eco._getLocalIp = () => hubAddress;
 				eco.start().catch((e) => Log.debug("Ecosystem client start: " + e.message));
 
 				app.post("/ecosystem/events", express.json(), async (req, res) => {
