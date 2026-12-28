@@ -55,6 +55,8 @@ function createHelper(state = {}) {
   };
 }
 
+const readSavedState = () =>
+  JSON.parse(fs.readFileSync(helper.ecosystemPath, "utf8"));
 const lastSent = (name) =>
   sent.filter((message) => message.name === name).at(-1)?.payload;
 const tokenRequests = () =>
@@ -259,6 +261,49 @@ describe("pairing with a companion app", () => {
       JSON.parse(fs.readFileSync(helper.ecosystemPath, "utf8")).approvedApps
     ).toEqual({});
     expect(fs.statSync(helper.ecosystemPath).mode & 0o777).toBe(0o600);
+  });
+
+  it("says when an approval or a removal could not be saved", async () => {
+    await helper.discoverApps(APPS, 100);
+    const failing = jest
+      .spyOn(fs.promises, "rename")
+      .mockRejectedValue(new Error("disk full"));
+    await helper.approveApp("openeye", HOST);
+    const approval = lastSent("ECOSYSTEM_ERROR");
+    sent = [];
+    await helper.removeApp("openeye");
+    const removal = lastSent("ECOSYSTEM_ERROR");
+    failing.mockRestore();
+
+    expect(approval?.message).toMatch(/could not be saved/);
+    expect(removal?.message).toMatch(/could not be saved/);
+    expect(helper.approvedApps).toEqual({});
+
+    sent = [];
+    await helper.discoverApps({}, 100);
+    expect(lastSent("ECOSYSTEM_ERROR")).toBeUndefined();
+    expect(readSavedState().approvedApps).toEqual({});
+  });
+
+  it("reports no connection for an app which is removed while it is saved", async () => {
+    await helper.discoverApps(APPS, 100);
+    const { rename } = fs.promises;
+    let saves = 0;
+    const removing = jest
+      .spyOn(fs.promises, "rename")
+      .mockImplementation(async (...args) => {
+        // The first save holds the approval, the second one the connection.
+        saves += 1;
+        if (saves === 2) helper.removeApp("openeye");
+        return rename(...args);
+      });
+    await helper.approveApp("openeye", HOST);
+    await helper.saveEcosystemState();
+    removing.mockRestore();
+
+    expect(lastSent("ECOSYSTEM_APP_CONNECTED")).toBeUndefined();
+    expect(lastSent("ECOSYSTEM_ERROR")).toBeUndefined();
+    expect(readSavedState().approvedApps).toEqual({});
   });
 
   it("says when the app was approved but did not answer with a token", async () => {

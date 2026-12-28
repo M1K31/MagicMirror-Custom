@@ -251,7 +251,7 @@ module.exports = NodeHelper.create({
 	/**
 	 * Save ecosystem state to file, one save after the other, so that the last one stays. The file
 	 * holds the apps' tokens, so only this user can read it.
-	 * @returns {Promise<void>} resolves when this state is saved
+	 * @returns {Promise<boolean>} whether this state was saved; if not, discoverApps tries again
 	 */
 	saveEcosystemState: function () {
 		const run = async () => {
@@ -264,9 +264,12 @@ module.exports = NodeHelper.create({
 				};
 				await fs.writeFile(temporaryPath, JSON.stringify(state, null, 2), { mode: 0o600 });
 				await fs.rename(temporaryPath, this.ecosystemPath);
+				this._stateUnsaved = false;
 			} catch (error) {
+				this._stateUnsaved = true;
 				Log.error(`[${this.name}] Failed to save ecosystem state: ${error.message}`);
 			}
+			return !this._stateUnsaved;
 		};
 		this._stateWriteChain = Promise.resolve(this._stateWriteChain).then(run);
 		return this._stateWriteChain;
@@ -402,6 +405,9 @@ module.exports = NodeHelper.create({
 	 * Discover companion apps on the network
 	 */
 	discoverApps: async function (requestedApps, timeout = 5000) {
+		// A change which could not be saved earlier.
+		if (this._stateUnsaved) await this.saveEcosystemState();
+
 		const appConfigs = {};
 		for (const [appId, app] of Object.entries(requestedApps || {})) {
 			const checked = checkAppSettings(app, this.getConfiguredHost(appId));
@@ -602,7 +608,11 @@ module.exports = NodeHelper.create({
 			approvedAt: new Date().toISOString()
 		};
 		Log.info(`[${this.name}] ${appId} was approved at ${app.host}`);
-		await this.saveEcosystemState();
+		if (!(await this.saveEcosystemState())) {
+			this.sendSocketNotification("ECOSYSTEM_ERROR", {
+				message: "The approval could not be saved. If the mirror restarts now, approve the app again."
+			});
+		}
 		await this.connectToApp(appId, app.host);
 		this.sendStatus();
 	},
@@ -615,7 +625,11 @@ module.exports = NodeHelper.create({
 		delete this.approvedApps[appId];
 		delete this.connectedApps[appId];
 		Log.info(`[${this.name}] ${appId} was removed`);
-		await this.saveEcosystemState();
+		if (!(await this.saveEcosystemState())) {
+			this.sendSocketNotification("ECOSYSTEM_ERROR", {
+				message: "The removal could not be saved. If the mirror restarts now, the app is approved again. Check that the config folder can be written to."
+			});
+		}
 		this.sendStatus();
 	},
 
@@ -654,6 +668,7 @@ module.exports = NodeHelper.create({
 			};
 
 			await this.saveEcosystemState();
+			if (!isStillApproved()) return;
 
 			this.sendSocketNotification("ECOSYSTEM_APP_CONNECTED", {
 				appId: appId,
