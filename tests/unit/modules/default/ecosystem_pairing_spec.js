@@ -225,6 +225,22 @@ describe("pairing with a companion app", () => {
     expect(tokenRequests()).toEqual([]);
   });
 
+  it("sends no token to an app which is removed while the token is read", async () => {
+    await helper.discoverApps(APPS, 100);
+    const { readFile } = fs.promises;
+    const slowRead = jest
+      .spyOn(fs.promises, "readFile")
+      .mockImplementationOnce(async (...args) => {
+        await helper.removeApp("openeye");
+        return readFile(...args);
+      });
+    await helper.approveApp("openeye", HOST);
+    slowRead.mockRestore();
+
+    expect(helper.approvedApps).toEqual({});
+    expect(tokenRequests()).toEqual([]);
+  });
+
   it("saves the latest state when an earlier save takes longer", async () => {
     const { writeFile } = fs.promises;
     const slowFirst = jest

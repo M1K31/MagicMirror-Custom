@@ -638,12 +638,12 @@ module.exports = NodeHelper.create({
 			if (!info) {
 				throw new Error("App not reachable");
 			}
-			// It may have been removed or approved again meanwhile.
-			if (this.approvedApps[appId] !== approved) return;
+			// It may be removed or approved again at any time while this waits.
+			const isStillApproved = () => this.approvedApps[appId] === approved;
 
 			// Try to establish a connection token exchange
-			const connectionResult = await this.exchangeTokens(host, apiPrefix);
-			if (this.approvedApps[appId] !== approved) return;
+			const connectionResult = await this.exchangeTokens(host, apiPrefix, isStillApproved);
+			if (!isStillApproved()) return;
 
 			this.connectedApps[appId] = {
 				host: host,
@@ -669,12 +669,18 @@ module.exports = NodeHelper.create({
 
 	/**
 	 * Exchange authentication tokens with companion app
+	 * @param {string} host - the approved address
+	 * @param {string} apiPrefix - path of the app's API
+	 * @param {() => boolean} isStillApproved - checked right before the token is sent
+	 * @returns {Promise<object|null>} the app's answer, or null
 	 */
-	exchangeTokens: async function (host, apiPrefix) {
+	exchangeTokens: async function (host, apiPrefix, isStillApproved) {
 		try {
 			// Read our API token
 			const tokenPath = resolveDataPath(path.join(this.configPath, ".api_token"), "config/.api_token");
 			const tokenData = JSON.parse(await fs.readFile(tokenPath, "utf8"));
+
+			if (!isStillApproved()) return null;
 
 			// Request connection from companion app
 			const response = await fetch(`${host}${apiPrefix}/ecosystem/connect`, {
