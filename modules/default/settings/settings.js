@@ -1137,7 +1137,7 @@ Module.register("settings", {
 		if (!this.companionApps) return;
 
 		const { discovered = {}, connected = {}, approved = {} } = this.companionApps;
-		const appIds = [...new Set([...Object.keys(discovered), ...Object.keys(approved), ...Object.keys(connected)])];
+		const appIds = [...new Set([...Object.keys(discovered), ...Object.keys(approved)])];
 		if (appIds.length === 0) {
 			this.showCompanionHint(list, "No companion apps found yet.");
 			return;
@@ -1165,17 +1165,15 @@ Module.register("settings", {
 	 * Create the row of a companion app. Names and addresses come from the network, so they are only added as text.
 	 */
 	createCompanionRow: function (appId, found, connected, approved) {
-		const name = found?.name || approved?.name || connected?.name || appId;
+		const name = found?.name || approved?.name || appId;
 		// An app found at another address needs a new approval.
 		const moved = Boolean(found && approved && found.host !== approved.host);
-		const known = !moved && Boolean(approved || connected);
-		const host = moved ? found.host : (approved || connected || found).host;
+		const host = moved || !approved ? found.host : approved.host;
 
 		let status = "Not approved";
 		if (moved) status = "At a new address, not approved";
-		else if (connected?.paired) status = "Connected";
+		else if (approved && connected?.paired) status = "Connected";
 		else if (approved) status = "Approved, but the app has not accepted the connection";
-		else if (connected) status = "Connected without a token";
 
 		const row = document.createElement("div");
 		row.className = "companion-app";
@@ -1199,10 +1197,10 @@ Module.register("settings", {
 			button.addEventListener("click", onClick);
 			row.appendChild(button);
 		};
-		if (found && !(known && connected?.paired)) {
-			addButton("approve", known && approved ? "Try Again" : "Approve", "btn-primary", () => this.approveCompanionApp(appId, name, found.host));
+		if (found && (!approved || moved || !connected?.paired)) {
+			addButton("approve", approved && !moved ? "Try Again" : "Approve", "btn-primary", () => this.approveCompanionApp(appId, name, found.host));
 		}
-		if (approved || connected) {
+		if (approved) {
 			addButton("remove", "Remove", "btn-secondary", () => this.removeCompanionApp(appId, name));
 		}
 		return row;

@@ -168,6 +168,29 @@ describe("pairing with a companion app", () => {
     expect(helper.connectedApps).toEqual({});
   });
 
+  it.each([
+    ["was never approved", {}],
+    [
+      "was approved at another address",
+      { openeye: { host: "http://192.0.2.7:8200", apiPrefix: "/api" } }
+    ]
+  ])("does not use a saved connection which %s", async (name, approvedApps) => {
+    const connectedApps = {
+      openeye: { host: HOST, apiPrefix: "/api", token: "app-token" }
+    };
+    helper = createHelper({ connectedApps, approvedApps });
+    await helper.syncUsers("openeye", "push");
+    await helper.syncIntegrations("openeye", "pull");
+    await helper.relayNotification({ title: "x" }, ["openeye"], {
+      openeye: { enabled: true }
+    });
+    await helper.discoverApps({}, 100);
+    helper.sendStatus();
+
+    expect(requests).toEqual([]);
+    expect(lastSent("ECOSYSTEM_SYNC_STATUS").apps).toEqual({});
+  });
+
   it("says when the app was approved but did not answer with a token", async () => {
     global.fetch = jest.fn(async (url, { method } = {}) => ({
       ok: method !== "POST",

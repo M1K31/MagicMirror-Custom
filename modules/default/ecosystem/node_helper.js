@@ -360,6 +360,19 @@ module.exports = NodeHelper.create({
 	},
 
 	/**
+	 * Connections the mirror may use. One saved before apps had to be approved, or at another address
+	 * than the approved one, is kept but not used until the app is approved.
+	 * @returns {object} connected apps by their id
+	 */
+	getApprovedConnections: function () {
+		const usable = Object.entries(this.connectedApps).filter(([appId, app]) => {
+			const approved = Object.hasOwn(this.approvedApps, appId) ? this.approvedApps[appId] : null;
+			return approved?.host === app.host && approved?.apiPrefix === app.apiPrefix;
+		});
+		return Object.assign(Object.create(null), Object.fromEntries(usable));
+	},
+
+	/**
 	 * Address of an app in the ecosystem module's settings in config.js
 	 * @param {string} appId - the app
 	 * @returns {string|undefined} the address, if there is one
@@ -436,7 +449,7 @@ module.exports = NodeHelper.create({
 		}
 
 		// Also check saved connections
-		for (const [appId, appInfo] of Object.entries(this.connectedApps)) {
+		for (const [appId, appInfo] of Object.entries(this.getApprovedConnections())) {
 			if (!discovered[appId]) {
 				// Check if still reachable
 				const reachable = await this.checkAppReachable(appInfo.host, appInfo.apiPrefix);
@@ -683,7 +696,7 @@ module.exports = NodeHelper.create({
 	 * Sync users with a companion app
 	 */
 	syncUsers: async function (appId, direction) {
-		const app = this.connectedApps[appId];
+		const app = this.getApprovedConnections()[appId];
 		if (!app) {
 			this.sendSocketNotification("ECOSYSTEM_ERROR", {
 				message: `App ${appId} not connected`
@@ -825,7 +838,7 @@ module.exports = NodeHelper.create({
 	 * Sync integrations with a companion app
 	 */
 	syncIntegrations: async function (appId, direction) {
-		const app = this.connectedApps[appId];
+		const app = this.getApprovedConnections()[appId];
 		if (!app) {
 			this.sendSocketNotification("ECOSYSTEM_ERROR", {
 				message: `App ${appId} not connected`
@@ -944,7 +957,7 @@ module.exports = NodeHelper.create({
 		}
 
 		for (const appId of targets || []) {
-			const app = this.connectedApps[appId];
+			const app = this.getApprovedConnections()[appId];
 			if (!app) continue;
 
 			// Check if OpenEye relay is enabled
@@ -1242,10 +1255,10 @@ module.exports = NodeHelper.create({
 	 * Send current status
 	 */
 	sendStatus: function () {
-		const connected = Object.entries(this.connectedApps).map(([appId, app]) => [appId, withoutToken(app)]);
+		const connected = Object.entries(this.getApprovedConnections()).map(([appId, app]) => [appId, withoutToken(app)]);
 		this.sendSocketNotification("ECOSYSTEM_SYNC_STATUS", {
 			discovered: Object.keys(this.discoveredApps).length,
-			connected: Object.keys(this.connectedApps).length,
+			connected: connected.length,
 			apps: Object.fromEntries(connected),
 			approved: this.approvedApps,
 			hub: this._hubClient
