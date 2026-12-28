@@ -619,6 +619,8 @@ module.exports = NodeHelper.create({
 
 			// Try to establish a connection token exchange
 			const connectionResult = await this.exchangeTokens(host, apiPrefix);
+			// It may have been removed or approved again meanwhile.
+			if (this.approvedApps[appId] !== approved) return;
 
 			this.connectedApps[appId] = {
 				host: host,

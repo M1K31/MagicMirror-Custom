@@ -156,6 +156,18 @@ describe("pairing with a companion app", () => {
     expect(again.connectedApps).toEqual({});
   });
 
+  it("stays removed if it is removed while it connects", async () => {
+    await helper.discoverApps(APPS, 100);
+    const answer = global.fetch;
+    global.fetch = jest.fn(async (url, options) => {
+      if (options.method === "POST") await helper.removeApp("openeye");
+      return answer(url, options);
+    });
+    await helper.approveApp("openeye", HOST);
+
+    expect(helper.connectedApps).toEqual({});
+  });
+
   it("says when the app was approved but did not answer with a token", async () => {
     global.fetch = jest.fn(async (url, { method } = {}) => ({
       ok: method !== "POST",
