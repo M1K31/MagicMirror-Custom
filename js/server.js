@@ -3,9 +3,9 @@ const http = require("node:http");
 const https = require("node:https");
 const path = require("node:path");
 const express = require("express");
-const ipfilter = require("express-ipfilter").IpFilter;
 const helmet = require("helmet");
 const socketio = require("socket.io");
+const { checkClientAddress, isOriginAllowed } = require("./client_access");
 const { serveConfigFolder } = require("./config_folder");
 const Log = require("logger");
 const {
@@ -16,7 +16,7 @@ const {
 	getStartup,
 	getEnvVars
 } = require("./server_functions");
-const { createApiRouter, saveApiToken, generateToken } = require("./api");
+const { createApiRouter, saveApiToken, loadApiToken } = require("./api");
 const { getHubAddress } = require("./ecosystem_address");
 
 const { resolveDataPath, serveDataFiles } = require("./data_paths");
@@ -51,42 +51,20 @@ function Server (config) {
 			}
 			const io = socketio(server, {
 				cors: {
-					// Build secure origin list based on config
-					// By default, only allow localhost origins
 					origin: function (origin, callback) {
-						// Allow requests with no origin (like curl, or same-origin requests)
-						if (!origin) return callback(null, true);
-						
-						// Build list of allowed origins
-						const allowedOrigins = [];
-						const address = config.address || "localhost";
-						
-						// Add common localhost origins
-						allowedOrigins.push(`http://localhost:${port}`);
-						allowedOrigins.push(`http://127.0.0.1:${port}`);
-						allowedOrigins.push(`https://localhost:${port}`);
-						allowedOrigins.push(`https://127.0.0.1:${port}`);
-						
-						// Add configured address
-						if (address !== "localhost" && address !== "127.0.0.1" && address !== "0.0.0.0") {
-							allowedOrigins.push(`http://${address}:${port}`);
-							allowedOrigins.push(`https://${address}:${port}`);
-						}
-						
-						// If address is 0.0.0.0, it's bound to all interfaces
-						// In production, consider adding config.allowedCorsOrigins array
-						if (config.corsOrigins && Array.isArray(config.corsOrigins)) {
-							allowedOrigins.push(...config.corsOrigins);
-						}
-						
-						if (allowedOrigins.includes(origin)) {
-							callback(null, true);
-						} else {
-							Log.warn(`Blocked CORS request from origin: ${origin}`);
-							callback(new Error("Not allowed by CORS"));
-						}
+						if (isOriginAllowed(config, port, origin)) return callback(null, true);
+						Log.warn(`Blocked CORS request from origin: ${origin}`);
+						callback(new Error("Not allowed by CORS"));
 					},
 					credentials: true
+				},
+				// Socket.IO answers before Express does, so the checks below for web pages do not cover it.
+				allowRequest: (req, callback) => {
+					checkClientAddress(config, req, (err) => {
+						const allowed = !err && isOriginAllowed(config, port, req.headers.origin);
+						if (err) Log.log(err.message);
+						callback(allowed ? null : "Not allowed", allowed);
+					});
 				},
 				allowEIO3: true
 			});
@@ -111,37 +89,14 @@ function Server (config) {
 			}
 
 			app.use(function (req, res, next) {
-				ipfilter(config.ipWhitelist, {
-					mode: config.ipWhitelist.length === 0 ? "deny" : "allow",
-					log: false
-				})(req, res, function (err) {
+				checkClientAddress(config, req, function (err) {
 					if (err === undefined) {
 						// Set CORS header based on request origin for security
 						// Only allow origins that would pass Socket.IO CORS check
 						const origin = req.headers.origin;
-						if (origin) {
-							const allowedOrigins = [];
-							const address = config.address || "localhost";
-							
-							allowedOrigins.push(`http://localhost:${port}`);
-							allowedOrigins.push(`http://127.0.0.1:${port}`);
-							allowedOrigins.push(`https://localhost:${port}`);
-							allowedOrigins.push(`https://127.0.0.1:${port}`);
-							
-							if (address !== "localhost" && address !== "127.0.0.1" && address !== "0.0.0.0") {
-								allowedOrigins.push(`http://${address}:${port}`);
-								allowedOrigins.push(`https://${address}:${port}`);
-							}
-							
-							if (config.corsOrigins && Array.isArray(config.corsOrigins)) {
-								allowedOrigins.push(...config.corsOrigins);
-							}
-							
-							if (allowedOrigins.includes(origin)) {
-								res.header("Access-Control-Allow-Origin", origin);
-								res.header("Access-Control-Allow-Credentials", "true");
-							}
-							// If origin not allowed, don't set CORS headers at all
+						if (origin && isOriginAllowed(config, port, origin)) {
+							res.header("Access-Control-Allow-Origin", origin);
+							res.header("Access-Control-Allow-Credentials", "true");
 						}
 						return next();
 					}
@@ -197,19 +152,20 @@ function Server (config) {
 
 			// REST API for mobile apps and remote control
 			const apiPrefix = config.api?.prefix || "/api/v1";
-			const apiToken = config.api?.token || generateToken();
-			app.use(apiPrefix, createApiRouter(config, io));
-			
+			let apiToken = null;
+
 			// Save the API token for the Settings module, which shows it for companion app setup
 			if (config.api?.enabled !== false) {
 				const tokenFilePath = resolveDataPath(path.join(__dirname, "..", "config", ".api_token"), "config/.api_token");
+				const tokenData = loadApiToken(config, tokenFilePath);
+				apiToken = tokenData.token;
 				saveApiToken(tokenFilePath, {
-					token: apiToken,
+					...tokenData,
 					host: `${config.address || "localhost"}:${port}`,
-					prefix: apiPrefix,
-					createdAt: new Date().toISOString()
+					prefix: apiPrefix
 				});
 			}
+			app.use(apiPrefix, createApiRouter(config, io, apiToken));
 
 			// Ecosystem integration (standalone no-op when registry unavailable)
 			try {

@@ -89,7 +89,7 @@ module.exports = NodeHelper.create({
 	/**
 	 * Handle socket notifications from frontend
 	 */
-	socketNotificationReceived: function (notification, payload) {
+	socketNotificationReceived: function (notification, payload, socket) {
 		switch (notification) {
 			case "SETTINGS_GET_CONFIG":
 				this.sendServiceConfigs();
@@ -116,7 +116,7 @@ module.exports = NodeHelper.create({
 				break;
 
 			case "SETTINGS_GET_SYSTEM_INFO":
-				this.sendSystemInfo();
+				this.sendSystemInfo(socket);
 				break;
 
 			case "HOMEKIT_DISCOVER":
@@ -495,9 +495,10 @@ module.exports = NodeHelper.create({
 	},
 
 	/**
-	 * Get and send system information
+	 * Get system information and send it to the client which asked, since it holds the API token
+	 * @param {object} socket - the client's socket
 	 */
-	sendSystemInfo: async function () {
+	sendSystemInfo: async function (socket) {
 		const info = {
 			platform: process.platform,
 			node: process.version,
@@ -525,7 +526,7 @@ module.exports = NodeHelper.create({
 				info.os = stdout.trim().replace('PRETTY_NAME="', "").replace('"', "");
 			}
 
-			this.sendSocketNotification("SETTINGS_SYSTEM_INFO", info);
+			socket.emit("SETTINGS_SYSTEM_INFO", info);
 		});
 	},
 
