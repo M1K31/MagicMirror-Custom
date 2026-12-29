@@ -4,6 +4,7 @@
  */
 const fs = require("node:fs").promises;
 const path = require("node:path");
+const { randomUUID } = require("node:crypto");
 const { resolveDataPath } = require("./data_paths");
 
 let lastChange = Promise.resolve();
@@ -13,6 +14,20 @@ let lastChange = Promise.resolve();
  */
 function getSecretsPath () {
 	return resolveDataPath(path.join(__dirname, "..", "config", "secrets.json"), path.join("config", "secrets.json"));
+}
+
+/**
+ * Find the file a link leads to, even if there is no such file yet.
+ * @param {string} file - path of a file or a link
+ * @returns {Promise<string>} path of the file itself
+ */
+async function followLinks (file) {
+	try {
+		return await fs.realpath(file);
+	} catch {
+		const target = await fs.readlink(file).catch(() => null);
+		return target === null ? file : followLinks(path.resolve(path.dirname(file), target));
+	}
 }
 
 /**
@@ -51,11 +66,16 @@ function changeSecrets (change) {
 		const secrets = await readSecrets();
 		change(secrets);
 
-		// The file may be a link to another place.
-		const file = await fs.realpath(getSecretsPath()).catch(getSecretsPath);
-		const temporaryFile = `${file}.tmp`;
-		await fs.writeFile(temporaryFile, JSON.stringify(secrets, null, 2), { mode: 0o600 });
-		await fs.rename(temporaryFile, file);
+		const file = await followLinks(getSecretsPath());
+		// The mode only counts for a new file, so an existing one is never used.
+		const temporaryFile = `${file}.${randomUUID()}.tmp`;
+		try {
+			await fs.writeFile(temporaryFile, JSON.stringify(secrets, null, 2), { mode: 0o600, flag: "wx" });
+			await fs.rename(temporaryFile, file);
+		} catch (error) {
+			await fs.rm(temporaryFile, { force: true }).catch(() => {});
+			throw error;
+		}
 		return secrets;
 	};
 	const result = lastChange.then(run);

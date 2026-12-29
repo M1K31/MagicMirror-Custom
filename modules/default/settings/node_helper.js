@@ -74,6 +74,8 @@ module.exports = NodeHelper.create({
 		Log.log(`[${this.name}] Node helper starting...`);
 
 		this.configPath = getConfigFile();
+		// Pairings a HomeKit device accepted, but which are not saved yet
+		this.unsavedPairings = new Map();
 	},
 
 	/**
@@ -652,6 +654,13 @@ module.exports = NodeHelper.create({
 	 */
 	pairHomeKitDevice: async function (deviceId, pairingCode) {
 		try {
+			if (this.unsavedPairings.has(deviceId)) {
+				await this.saveHomeKitPairing(this.unsavedPairings.get(deviceId));
+				return;
+			}
+			// Stop here if the pairing could not be saved, before the device accepts it.
+			await readSecrets();
+
 			let HapClient;
 			try {
 				HapClient = require("hap-controller");
@@ -702,22 +711,39 @@ module.exports = NodeHelper.create({
 				pairedAt: new Date().toISOString()
 			};
 
-			// Add the new pairing, in place of an existing one
-			await changeSecrets((services) => {
-				const devices = (services.homekit?.devices || []).filter((d) => d.id !== deviceId);
-				services.homekit = { ...services.homekit, devices: [...devices, pairing] };
-			});
-
-			this.sendSocketNotification("HOMEKIT_PAIRED", {
-				deviceId: deviceId,
-				deviceName: targetDevice.name
-			});
+			await this.saveHomeKitPairing(pairing);
 		} catch (error) {
 			Log.error(`[${this.name}] HomeKit pairing failed:`, error);
 			this.sendSocketNotification("HOMEKIT_ERROR", {
 				message: `Pairing failed: ${error.message}`
 			});
 		}
+	},
+
+	/**
+	 * Save the pairing of a HomeKit device, in place of an existing one. The device accepts no new
+	 * pairing, so this one is kept until it is saved.
+	 * @param {object} pairing - the device and its pairing data
+	 */
+	saveHomeKitPairing: async function (pairing) {
+		this.unsavedPairings.set(pairing.id, pairing);
+		try {
+			await changeSecrets((services) => {
+				const devices = (services.homekit?.devices || []).filter((d) => d.id !== pairing.id);
+				services.homekit = { ...services.homekit, devices: [...devices, pairing] };
+			});
+		} catch (error) {
+			Log.error(`[${this.name}] The HomeKit pairing was not saved: ${error.message}`);
+			this.sendSocketNotification("HOMEKIT_ERROR", {
+				message: `The device is paired, but the pairing was not saved: ${error.message}. Correct this and pair it again before the mirror restarts. After a restart, the device has to be reset first.`
+			});
+			return;
+		}
+		this.unsavedPairings.delete(pairing.id);
+		this.sendSocketNotification("HOMEKIT_PAIRED", {
+			deviceId: pairing.id,
+			deviceName: pairing.name
+		});
 	},
 
 	/**

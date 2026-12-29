@@ -237,6 +237,118 @@ describe("secrets.json", () => {
     expect(JSON.parse(fs.readFileSync(target, "utf8"))).toEqual({
       openai_api_key: "ai-key"
     });
-    expect(fs.statSync(target).mode & 0o777).toBe(0o600);
+    // Windows has no such modes.
+    if (process.platform !== "win32")
+      expect(fs.statSync(target).mode & 0o777).toBe(0o600);
+  });
+
+  it("is saved where a link points, even if there is no file yet", async () => {
+    fs.symlinkSync("elsewhere.json", secretsFile());
+    const ai = await startHelper("ai");
+    await ai.saveApiKey("openai", "ai-key");
+
+    expect(fs.lstatSync(secretsFile()).isSymbolicLink()).toBe(true);
+    expect(read()).toEqual({ openai_api_key: "ai-key" });
+  });
+
+  it("does not depend on files left from an earlier save, and leaves none", async () => {
+    write({});
+    fs.writeFileSync(`${secretsFile()}.tmp`, "left", { mode: 0o644 });
+    const ai = await startHelper("ai");
+    await ai.saveApiKey("openai", "ai-key");
+    if (process.platform !== "win32")
+      expect(fs.statSync(secretsFile()).mode & 0o777).toBe(0o600);
+
+    const failing = jest
+      .spyOn(fs.promises, "rename")
+      .mockRejectedValue(new Error("disk full"));
+    await ai.saveApiKey("openai", "new-key");
+    failing.mockRestore();
+    expect(lastSent("AI_ERROR").error).toMatch(/not saved/);
+    expect(read()).toEqual({ openai_api_key: "ai-key" });
+    expect(fs.readdirSync(path.join(folder, "config")).sort()).toEqual([
+      "secrets.json",
+      "secrets.json.tmp"
+    ]);
+  });
+
+  describe("and HomeKit", () => {
+    const DAMAGED = "{ damaged";
+    let pairSetup, settings;
+
+    beforeEach(async () => {
+      pairSetup = jest.fn();
+      const device = {
+        id: "lamp",
+        name: "Lamp",
+        address: "192.0.2.8",
+        port: 80,
+        ci: 5
+      };
+      jest.doMock(
+        "hap-controller",
+        () => ({
+          IPDiscovery: class {
+            on(name, found) {
+              this.found = found;
+            }
+            async start() {
+              this.found(device);
+            }
+            async stop() {}
+          },
+          HttpClient: class {
+            pairSetup = pairSetup;
+            getLongTermData = () => ({ key: "pairing-key" });
+          }
+        }),
+        { virtual: true }
+      );
+      write({ openai_api_key: "ai-key" });
+      settings = await startHelper("settings");
+      // The helper searches for five seconds.
+      jest
+        .spyOn(global, "setTimeout")
+        .mockImplementation((done) => setImmediate(done));
+    });
+
+    afterEach(() => {
+      global.setTimeout.mockRestore();
+      jest.dontMock("hap-controller");
+    });
+
+    it("pairs no device when the pairing could not be saved", async () => {
+      fs.writeFileSync(secretsFile(), DAMAGED);
+      await settings.pairHomeKitDevice("lamp", "12345678");
+
+      expect(pairSetup).not.toHaveBeenCalled();
+      expect(lastSent("HOMEKIT_ERROR").message).toMatch(/secrets\.json/);
+    });
+
+    it("keeps a pairing which could not be saved until it is", async () => {
+      pairSetup.mockImplementation(async () =>
+        fs.writeFileSync(secretsFile(), DAMAGED)
+      );
+      await settings.pairHomeKitDevice("lamp", "12345678");
+      expect(lastSent("HOMEKIT_PAIRED")).toBeUndefined();
+      expect(lastSent("HOMEKIT_ERROR").message).toMatch(
+        /is paired, but .*not saved/
+      );
+      expect(JSON.stringify(sent)).not.toContain("pairing-key");
+
+      write({ openai_api_key: "ai-key" });
+      await settings.pairHomeKitDevice("lamp", "12345678");
+      expect(pairSetup).toHaveBeenCalledTimes(1);
+      expect(lastSent("HOMEKIT_PAIRED")).toEqual({
+        deviceId: "lamp",
+        deviceName: "Lamp"
+      });
+      expect(read()).toMatchObject({
+        openai_api_key: "ai-key",
+        homekit: {
+          devices: [{ id: "lamp", pairingData: { key: "pairing-key" } }]
+        }
+      });
+    });
   });
 });
