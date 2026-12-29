@@ -17,6 +17,7 @@ const os = require("os");
 const fs = require("fs").promises;
 const path = require("path");
 const { resolveDataPath, getConfigFile } = require("data_paths");
+const { changeSecrets } = require("../../../js/secrets_file");
 
 const SIBLING_CLIENT = path.resolve(__dirname, "..", "..", "..", "..", "appEcosystem", "ecosystem_client_js");
 
@@ -890,15 +891,6 @@ module.exports = NodeHelper.create({
 		}
 
 		try {
-			// Get our integrations
-			const secretsPath = resolveDataPath(path.join(this.configPath, "secrets.json"), "config/secrets.json");
-			let ourIntegrations = {};
-			try {
-				ourIntegrations = JSON.parse(await fs.readFile(secretsPath, "utf8"));
-			} catch {
-				// No secrets file
-			}
-
 			// Get remote integrations
 			const headers = { "Content-Type": "application/json" };
 			if (app.token) {
@@ -915,23 +907,19 @@ module.exports = NodeHelper.create({
 				// Can't get remote integrations
 			}
 
-			// Merge integrations
-			const merged = {};
+			// Add the services which are not saved here yet, and keep everything else in the file
 			const syncableServices = ["homeassistant", "homekit", "googlenest", "spotify", "openweathermap"];
 
-			for (const service of syncableServices) {
-				if (direction === "bidirectional" || direction === "pull") {
-					if (remoteIntegrations[service] && !ourIntegrations[service]) {
-						merged[service] = remoteIntegrations[service];
+			const saved = await changeSecrets((secrets) => {
+				for (const service of syncableServices) {
+					if (direction === "bidirectional" || direction === "pull") {
+						if (remoteIntegrations[service] && !secrets[service]) {
+							secrets[service] = remoteIntegrations[service];
+						}
 					}
 				}
-				if (ourIntegrations[service]) {
-					merged[service] = ourIntegrations[service];
-				}
-			}
-
-			// Save merged integrations locally
-			await fs.writeFile(secretsPath, JSON.stringify(merged, null, 2));
+			});
+			const merged = Object.fromEntries(syncableServices.filter((service) => saved[service]).map((service) => [service, saved[service]]));
 
 			// Push to remote if needed
 			if (direction === "bidirectional" || direction === "push") {

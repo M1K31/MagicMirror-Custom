@@ -18,6 +18,7 @@ const { chmodSync, promises: fs, readFileSync, writeFileSync } = require("fs");
 const path = require("path");
 const Log = require("logger");
 const { resolveDataPath } = require("./data_paths");
+const { changeSecrets } = require("./secrets_file");
 
 /**
  * API Router Factory
@@ -378,24 +379,13 @@ function createApiRouter(config, io, apiToken) {
 		const serviceConfig = req.body;
 
 		try {
-			// Save to secrets file
-			const secretsPath = resolveDataPath(path.join(global.root_path, "config", "secrets.json"), "config/secrets.json");
-			let secrets = {};
-
-			try {
-				const data = await fs.readFile(secretsPath, "utf8");
-				secrets = JSON.parse(data);
-			} catch (e) {
-				// File doesn't exist yet
-			}
-
-			secrets[serviceName] = {
-				...secrets[serviceName],
-				...serviceConfig,
-				updatedAt: new Date().toISOString()
-			};
-
-			await fs.writeFile(secretsPath, JSON.stringify(secrets, null, 2));
+			await changeSecrets((secrets) => {
+				secrets[serviceName] = {
+					...secrets[serviceName],
+					...serviceConfig,
+					updatedAt: new Date().toISOString()
+				};
+			});
 
 			// Tell the pages, without the values: they may be passwords or keys
 			io.emit("REMOTE_ACTION", {
