@@ -18,6 +18,7 @@ const https = require("https");
 const http = require("http");
 const { exec } = require("child_process");
 const Log = require("logger");
+const { readSecrets, changeSecrets } = require("../../../js/secrets_file");
 const { resolveDataPath, resolveReadPath, getConfigFile } = require("data_paths");
 
 // OAuth configurations for services
@@ -73,36 +74,21 @@ module.exports = NodeHelper.create({
 		Log.log(`[${this.name}] Node helper starting...`);
 
 		this.configPath = getConfigFile();
-		this.secretsPath = resolveDataPath(path.join(__dirname, "..", "..", "..", "config", "secrets.json"), "config/secrets.json");
-		this.serviceConfigs = {};
-
-		// Load secrets if exists
-		this.loadSecrets();
+		// Pairings a HomeKit device accepted, but which are not saved yet
+		this.unsavedPairings = new Map();
 	},
 
 	/**
-	 * Load secrets from file
+	 * Read the saved services. Other modules and the API change them too, so no copy is kept.
+	 * @returns {Promise<object>} the services by name, empty if they cannot be read
 	 */
-	loadSecrets: async function () {
+	readServices: async function () {
 		try {
-			const data = await fs.readFile(this.secretsPath, "utf8");
-			this.serviceConfigs = JSON.parse(data);
+			return await readSecrets();
 		} catch (error) {
-			// Secrets file doesn't exist yet, that's okay
-			this.serviceConfigs = {};
-		}
-	},
-
-	/**
-	 * Save secrets to file
-	 */
-	saveSecrets: async function () {
-		try {
-			await fs.writeFile(this.secretsPath, JSON.stringify(this.serviceConfigs, null, 2));
-			return true;
-		} catch (error) {
-			Log.error(`[${this.name}] Failed to save secrets:`, error);
-			return false;
+			Log.error(`[${this.name}] ${error.message}`);
+			this.sendSocketNotification("SETTINGS_ERROR", { message: error.message });
+			return {};
 		}
 	},
 
@@ -195,9 +181,9 @@ module.exports = NodeHelper.create({
 	 * Send the saved services, without passwords and keys, to the client which asked
 	 * @param {object} socket - the client's socket
 	 */
-	sendServiceConfigs: function (socket) {
+	sendServiceConfigs: async function (socket) {
 		// The file also holds keys of other modules, which are not services.
-		const services = Object.entries(this.serviceConfigs)
+		const services = Object.entries(await this.readServices())
 			.filter(([, config]) => config && typeof config === "object")
 			.map(([service, config]) => [service, describeService(config)]);
 		socket.emit("SETTINGS_CONFIG", { services: Object.fromEntries(services) });
@@ -206,12 +192,13 @@ module.exports = NodeHelper.create({
 	/**
 	 * Add the saved values which the page left out, since it does not have them. They belong to the
 	 * saved address, so they are not used for another one.
+	 * @param {object} services - the saved services
 	 * @param {string} service - the service
 	 * @param {object} config - the values from the page
 	 * @returns {object} the complete values
 	 */
-	addSavedValues: function (service, config) {
-		const saved = Object.hasOwn(this.serviceConfigs, service) ? this.serviceConfigs[service] : {};
+	addSavedValues: function (services, service, config) {
+		const saved = Object.hasOwn(services, service) ? services[service] : {};
 		const complete = { ...saved, ...config };
 		const isLeftOut = (field) => !Object.hasOwn(config || {}, field);
 		if ((complete.host || "") !== (saved.host || "") && describeService(saved).savedFields.some(isLeftOut)) {
@@ -253,20 +240,16 @@ module.exports = NodeHelper.create({
 	 */
 	saveServiceConfig: async function (service, config) {
 		try {
-			this.serviceConfigs[service] = {
-				...this.addSavedValues(service, config),
-				updatedAt: new Date().toISOString()
-			};
-
-			const saved = await this.saveSecrets();
-			if (saved) {
-				this.sendSocketNotification("SETTINGS_SAVED", {
-					service,
-					config: describeService(this.serviceConfigs[service])
-				});
-			} else {
-				throw new Error("Failed to write secrets file");
-			}
+			const saved = await changeSecrets((services) => {
+				services[service] = {
+					...this.addSavedValues(services, service, config),
+					updatedAt: new Date().toISOString()
+				};
+			});
+			this.sendSocketNotification("SETTINGS_SAVED", {
+				service,
+				config: describeService(saved[service])
+			});
 		} catch (error) {
 			this.sendSocketNotification("SETTINGS_ERROR", {
 				message: `Failed to save ${service} config: ${error.message}`
@@ -279,7 +262,7 @@ module.exports = NodeHelper.create({
 	 */
 	testConnection: async function (service, values) {
 		try {
-			const config = this.addSavedValues(service, values);
+			const config = this.addSavedValues(await this.readServices(), service, values);
 			let success = false;
 			let error = null;
 
@@ -466,7 +449,7 @@ module.exports = NodeHelper.create({
 		}
 
 		// Check if client credentials are configured
-		const serviceConfig = this.serviceConfigs[service] || {};
+		const serviceConfig = (await this.readServices())[service] || {};
 		const clientId = serviceConfig.clientId;
 		const clientSecret = serviceConfig.clientSecret;
 
@@ -491,11 +474,16 @@ module.exports = NodeHelper.create({
 		authUrl.searchParams.set("prompt", "consent");
 
 		// Store state for verification
-		this.serviceConfigs[service] = {
-			...this.serviceConfigs[service],
-			oauthState: state
-		};
-		await this.saveSecrets();
+		try {
+			await changeSecrets((services) => {
+				services[service] = { ...services[service], oauthState: state };
+			});
+		} catch (error) {
+			this.sendSocketNotification("SETTINGS_ERROR", {
+				message: `Failed to connect ${service}: ${error.message}`
+			});
+			return;
+		}
 
 		// Send URL to frontend to open
 		this.sendSocketNotification("SETTINGS_OAUTH_URL", {
@@ -609,7 +597,7 @@ module.exports = NodeHelper.create({
 				Log.warn(`[${this.name}] hap-controller not installed. Install with: npm install hap-controller`);
 
 				// Check if we have any saved paired devices
-				const pairedDevices = this.serviceConfigs.homekit?.devices || [];
+				const pairedDevices = (await this.readServices()).homekit?.devices || [];
 
 				if (pairedDevices.length > 0) {
 					this.sendSocketNotification("HOMEKIT_DEVICES", {
@@ -631,7 +619,7 @@ module.exports = NodeHelper.create({
 
 			// Start discovery (timeout after 10 seconds)
 			const devices = [];
-			const pairedDeviceIds = (this.serviceConfigs.homekit?.devices || []).map((d) => d.id);
+			const pairedDeviceIds = ((await this.readServices()).homekit?.devices || []).map((d) => d.id);
 
 			discovery.on("serviceUp", (service) => {
 				const device = {
@@ -666,6 +654,13 @@ module.exports = NodeHelper.create({
 	 */
 	pairHomeKitDevice: async function (deviceId, pairingCode) {
 		try {
+			if (this.unsavedPairings.has(deviceId)) {
+				await this.saveHomeKitPairing(this.unsavedPairings.get(deviceId));
+				return;
+			}
+			// Stop here if the pairing could not be saved, before the device accepts it.
+			await readSecrets();
+
 			let HapClient;
 			try {
 				HapClient = require("hap-controller");
@@ -706,15 +701,7 @@ module.exports = NodeHelper.create({
 			// Save pairing data
 			const pairingData = client.getLongTermData();
 
-			if (!this.serviceConfigs.homekit) {
-				this.serviceConfigs.homekit = { devices: [] };
-			}
-
-			// Remove existing entry if any
-			this.serviceConfigs.homekit.devices = this.serviceConfigs.homekit.devices.filter((d) => d.id !== deviceId);
-
-			// Add new pairing
-			this.serviceConfigs.homekit.devices.push({
+			const pairing = {
 				id: deviceId,
 				name: targetDevice.name,
 				address: targetDevice.address,
@@ -722,14 +709,9 @@ module.exports = NodeHelper.create({
 				category: this.getHomeKitCategory(targetDevice.ci),
 				pairingData: pairingData,
 				pairedAt: new Date().toISOString()
-			});
+			};
 
-			await this.saveSecrets();
-
-			this.sendSocketNotification("HOMEKIT_PAIRED", {
-				deviceId: deviceId,
-				deviceName: targetDevice.name
-			});
+			await this.saveHomeKitPairing(pairing);
 		} catch (error) {
 			Log.error(`[${this.name}] HomeKit pairing failed:`, error);
 			this.sendSocketNotification("HOMEKIT_ERROR", {
@@ -739,18 +721,45 @@ module.exports = NodeHelper.create({
 	},
 
 	/**
+	 * Save the pairing of a HomeKit device, in place of an existing one. The device accepts no new
+	 * pairing, so this one is kept until it is saved.
+	 * @param {object} pairing - the device and its pairing data
+	 */
+	saveHomeKitPairing: async function (pairing) {
+		this.unsavedPairings.set(pairing.id, pairing);
+		try {
+			await changeSecrets((services) => {
+				const devices = (services.homekit?.devices || []).filter((d) => d.id !== pairing.id);
+				services.homekit = { ...services.homekit, devices: [...devices, pairing] };
+			});
+		} catch (error) {
+			Log.error(`[${this.name}] The HomeKit pairing was not saved: ${error.message}`);
+			this.sendSocketNotification("HOMEKIT_ERROR", {
+				message: `The device is paired, but the pairing was not saved: ${error.message}. Correct this and pair it again before the mirror restarts. After a restart, the device has to be reset first.`
+			});
+			return;
+		}
+		this.unsavedPairings.delete(pairing.id);
+		this.sendSocketNotification("HOMEKIT_PAIRED", {
+			deviceId: pairing.id,
+			deviceName: pairing.name
+		});
+	},
+
+	/**
 	 * Unpair a HomeKit device
 	 */
 	unpairHomeKitDevice: async function (deviceId) {
 		try {
-			if (!this.serviceConfigs.homekit?.devices) {
+			const { homekit } = await this.readServices();
+			if (!homekit?.devices) {
 				this.sendSocketNotification("HOMEKIT_ERROR", {
 					message: "No paired devices found"
 				});
 				return;
 			}
 
-			const device = this.serviceConfigs.homekit.devices.find((d) => d.id === deviceId);
+			const device = homekit.devices.find((d) => d.id === deviceId);
 			if (!device) {
 				this.sendSocketNotification("HOMEKIT_ERROR", {
 					message: "Device not found in paired devices"
@@ -771,9 +780,10 @@ module.exports = NodeHelper.create({
 
 			// Remove from saved devices
 			const deviceName = device.name;
-			this.serviceConfigs.homekit.devices = this.serviceConfigs.homekit.devices.filter((d) => d.id !== deviceId);
-
-			await this.saveSecrets();
+			await changeSecrets((services) => {
+				const devices = (services.homekit?.devices || []).filter((d) => d.id !== deviceId);
+				services.homekit = { ...services.homekit, devices };
+			});
 
 			this.sendSocketNotification("HOMEKIT_UNPAIRED", {
 				deviceId: deviceId,

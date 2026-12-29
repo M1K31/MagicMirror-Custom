@@ -32,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [ecosystem] A mirror that only answers on its own computer no longer disappears from the Hub a few
   minutes after it starts
+- [core] Settings, the AI module, companion apps and the API no longer undo each other's changes to
+  `config/secrets.json`. Keys added to the file by hand are used without a restart, and a file with a
+  mistake in it is reported instead of replaced. Only the user running the mirror can read it once it
+  is saved.
 - [api] The token shown in Settings is accepted by the API, and stays the same after a restart. Tokens
   from earlier versions are replaced once.
 

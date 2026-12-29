@@ -17,6 +17,7 @@ const fs = require("fs").promises;
 const path = require("path");
 const { resolveDataPath, resolveReadPath } = require("data_paths");
 const Log = require("logger");
+const { readSecrets, changeSecrets } = require("../../../js/secrets_file");
 
 let EcosystemClient;
 try {
@@ -32,39 +33,24 @@ module.exports = NodeHelper.create({
 	start: function () {
 		Log.log(`[${this.name}] Node helper starting...`);
 
-		this.secretsPath = resolveDataPath(path.join(__dirname, "..", "..", "..", "config", "secrets.json"), "config/secrets.json");
 		this.secrets = {};
 		this._ecoClient = null;
 		this._aiSurvivalUrl = null;
 
-		// Load secrets
-		this.loadSecrets();
+		this.loadSecrets().then(() => {
+			if (Object.keys(this.secrets).length === 0) Log.warn(`[${this.name}] No saved keys found, API keys must be configured`);
+		});
 	},
 
 	/**
-	 * Load secrets from file
+	 * Load the saved keys. Other modules and the API change them too, so this runs before each use.
 	 */
 	loadSecrets: async function () {
 		try {
-			const data = await fs.readFile(this.secretsPath, "utf8");
-			this.secrets = JSON.parse(data);
-			Log.info(`[${this.name}] Secrets loaded`);
+			this.secrets = await readSecrets();
 		} catch (error) {
-			Log.warn(`[${this.name}] No secrets file found, API keys must be configured`);
+			Log.error(`[${this.name}] ${error.message}`);
 			this.secrets = {};
-		}
-	},
-
-	/**
-	 * Save secrets to file
-	 */
-	saveSecrets: async function () {
-		try {
-			await fs.writeFile(this.secretsPath, JSON.stringify(this.secrets, null, 2));
-			return true;
-		} catch (error) {
-			Log.error(`[${this.name}] Failed to save secrets:`, error);
-			return false;
 		}
 	},
 
@@ -477,7 +463,8 @@ module.exports = NodeHelper.create({
 	/**
 	 * Check if provider is configured
 	 */
-	checkConfig: function (provider) {
+	checkConfig: async function (provider) {
+		await this.loadSecrets();
 		const keyMap = {
 			openai: "openai_api_key",
 			anthropic: "anthropic_api_key",
@@ -515,8 +502,15 @@ module.exports = NodeHelper.create({
 
 		const keyName = keyMap[provider];
 		if (keyName) {
-			this.secrets[keyName] = apiKey;
-			await this.saveSecrets();
+			try {
+				this.secrets = await changeSecrets((secrets) => {
+					secrets[keyName] = apiKey;
+				});
+			} catch (error) {
+				Log.error(`[${this.name}] Failed to save the API key: ${error.message}`);
+				this.sendSocketNotification("AI_ERROR", { error: `The API key was not saved: ${error.message}`, provider });
+				return;
+			}
 			this.sendSocketNotification("AI_CONFIG_STATUS", {
 				provider,
 				configured: true
@@ -531,6 +525,7 @@ module.exports = NodeHelper.create({
 		const { provider, providerConfig, systemPrompt, message, history, maxTokens, temperature } = payload;
 
 		try {
+			await this.loadSecrets();
 			let response;
 
 			switch (provider) {

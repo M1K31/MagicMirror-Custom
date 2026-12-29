@@ -35,8 +35,10 @@ let folder, helper, sent;
 const socket = { emit: (name, payload) => sent.push({ name, payload }) };
 const lastSent = (name) =>
   sent.filter((message) => message.name === name).at(-1)?.payload;
-const savedServices = () =>
-  JSON.parse(fs.readFileSync(helper.secretsPath, "utf8"));
+const secretsFile = () => path.join(folder, "config", "secrets.json");
+const saveServices = (services) =>
+  fs.writeFileSync(secretsFile(), JSON.stringify(services));
+const savedServices = () => JSON.parse(fs.readFileSync(secretsFile(), "utf8"));
 
 beforeEach(() => {
   folder = fs.mkdtempSync(path.join(os.tmpdir(), "mm-services-"));
@@ -47,28 +49,27 @@ beforeEach(() => {
   helper = {
     ...definition,
     name: "settings",
-    secretsPath: path.join(folder, "config", "secrets.json"),
-    sendSocketNotification: (name, payload) => sent.push({ name, payload }),
-    serviceConfigs: {
-      openai_api_key: SECRET,
-      homeassistant: { host: HOST, token: SECRET },
-      googlecalendar: {
-        icalUrl: `https://calendar.example/${SECRET}/basic.ics`
-      },
-      openeye: { host: `http://admin:${SECRET}@192.0.2.6`, token: "" },
-      spotify: {
-        clientId: "public-id",
-        clientSecret: SECRET,
-        oauthState: SECRET
-      },
-      homekit: {
-        devices: [
-          { id: "lamp", name: "Lamp", pairingData: { iOSDeviceLTSK: SECRET } }
-        ]
-      },
-      custom: { pin: SECRET }
-    }
+    sendSocketNotification: (name, payload) => sent.push({ name, payload })
   };
+  saveServices({
+    openai_api_key: SECRET,
+    homeassistant: { host: HOST, token: SECRET },
+    googlecalendar: {
+      icalUrl: `https://calendar.example/${SECRET}/basic.ics`
+    },
+    openeye: { host: `http://admin:${SECRET}@192.0.2.6`, token: "" },
+    spotify: {
+      clientId: "public-id",
+      clientSecret: SECRET,
+      oauthState: SECRET
+    },
+    homekit: {
+      devices: [
+        { id: "lamp", name: "Lamp", pairingData: { iOSDeviceLTSK: SECRET } }
+      ]
+    },
+    custom: { pin: SECRET }
+  });
 });
 
 afterEach(() => {
@@ -79,8 +80,8 @@ afterEach(() => {
 });
 
 describe("saved service credentials", () => {
-  it("stay on the server when a page asks for the settings", () => {
-    helper.socketNotificationReceived("SETTINGS_GET_CONFIG", {}, socket);
+  it("stay on the server when a page asks for the settings", async () => {
+    await helper.sendServiceConfigs(socket);
     const { services } = lastSent("SETTINGS_CONFIG");
 
     expect(JSON.stringify(sent)).not.toContain(SECRET);
@@ -143,7 +144,7 @@ describe("saved service credentials", () => {
       expect(helper.testHomeAssistant).not.toHaveBeenCalled();
       expect(lastSent("SETTINGS_TEST_RESULT").error).toMatch(/address changed/);
       expect(lastSent("SETTINGS_ERROR").message).toMatch(/address changed/);
-      expect(helper.serviceConfigs.homeassistant).toEqual({
+      expect(savedServices().homeassistant).toEqual({
         host: HOST,
         token: SECRET
       });
