@@ -70,11 +70,11 @@ const RemoteHandler = {
 				break;
 
 			case "SERVICE_UPDATED":
-				this.serviceUpdated(data.service, data.config);
+				this.serviceUpdated(data.service);
 				break;
 
 			case "TEST_SERVICE":
-				this.testService(data.service, data.config);
+				this.testService(data.service);
 				break;
 
 			case "CUSTOM_COMMAND":
@@ -210,16 +210,16 @@ const RemoteHandler = {
 	/**
 	 * Handle service configuration update
 	 */
-	serviceUpdated(service, config) {
-		MM.sendNotification("SERVICE_UPDATED", { service, config });
+	serviceUpdated(service) {
+		MM.sendNotification("SERVICE_UPDATED", { service });
 		Log.info(`[RemoteHandler] Service updated: ${service}`);
 	},
 
 	/**
 	 * Test service connection
 	 */
-	testService(service, config) {
-		MM.sendNotification("TEST_SERVICE", { service, config });
+	testService(service) {
+		MM.sendNotification("TEST_SERVICE", { service });
 		Log.info(`[RemoteHandler] Testing service: ${service}`);
 	},
 

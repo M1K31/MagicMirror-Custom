@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [settings] The API token is sent only to the page which asks for it. It is no longer sent to an online
   service to draw a QR code.
 - [ecosystem] The API token is given only to companion apps approved in Settings
+- [settings] Saved passwords and keys of services stay on the server. Settings shows that a value is
+  saved, and it has to be typed again when the service's address changes.
+- [api] The `SERVICE_UPDATED` and `TEST_SERVICE` notifications name the service, without its values
 
 ### Fixed
 
