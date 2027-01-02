@@ -1,7 +1,8 @@
 # Privacy Policy & Security Boundaries
 
 **Product**: MagicMirror³ (Ecosystem Custom Edition)  
-**Maintainer**: Smart Industries LLC (Mikel Smart)  
+**Maintainer**: Mikel Smart (personal, non-commercial project)  
+**Based on**: [MagicMirror²](https://github.com/MagicMirrorOrg/MagicMirror) by Michael Teeuw and contributors, who are not responsible for this fork  
 **Effective Date**: November 2026  
 
 ---
@@ -43,5 +44,5 @@ If local voice recognition modules (e.g. `MMM-Voice` or `ecosystem-voice`) are e
 ## 4. Contact Information
 
 For privacy disclosures or security inquiries:  
-**Smart Industries LLC** (Mikel Smart)
+**Mikel Smart**, through the [project's issues page](https://github.com/M1K31/MagicMirror-Custom/issues). That page is public, so do not include passwords, tokens or other private details.
 
