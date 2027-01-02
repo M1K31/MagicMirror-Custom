@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [settings] The Ecosystem tab lists the companion apps which were found, with a button to approve or
   remove each one
 
+### Changed
+
+- [docs] Credit Michael Teeuw, the creator of MagicMirror², and the MagicMirror² community in the README,
+  privacy policy and usage guide, and restore the original copyright notice in `LICENSE`. This fork is
+  described as a personal, non-commercial project.
+
 ### Security
 
 - [core] The web server no longer serves saved data from the `config` folder. Files such as

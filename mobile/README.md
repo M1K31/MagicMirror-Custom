@@ -125,3 +125,5 @@ Pull requests welcome! Please follow the existing code style.
 ## License
 
 MIT License - See project [LICENSE](../LICENSE)
+
+The apps control MagicMirror³, a fork of [MagicMirror²](https://github.com/MagicMirrorOrg/MagicMirror) by Michael Teeuw and contributors.

@@ -3,9 +3,8 @@
 **The Next Generation Smart Mirror Platform**
 
 <!-- 
-  Copyright (c) 2025 Mikel Smart
-  This file is part of MagicMirror³.
-  Based on MagicMirror² by Michael Teeuw and contributors.
+  MagicMirror²: Copyright © 2016-2025 Michael Teeuw
+  Changes made in this fork: Copyright (c) 2025 Mikel Smart
 -->
 
 <p style="text-align: center">
@@ -17,7 +16,7 @@
   </a>
 </p>
 
-**MagicMirror³** is an enhanced smart mirror platform with AI integration, mobile companion apps, and smart home security features. Based on the original MagicMirror² by Michael Teeuw.
+**MagicMirror³** is an enhanced smart mirror platform with AI integration, mobile companion apps, and smart home security features. It is a personal, non-commercial fork of [MagicMirror²](https://github.com/MagicMirrorOrg/MagicMirror), created by [Michael Teeuw](https://michaelteeuw.nl) and maintained by the MagicMirror² community. See [Credits](#-credits).
 
 ## ✨ What's New in This Fork
 
@@ -33,7 +32,7 @@
 | 🔗 **Ecosystem Hub** | Registers with the appEcosystem registry; shared HMAC secret; AegisSIEM / CyberHarness / OpenEye-events modules; mode-aware (`local`/`lan`) bind |
 
 > **Ecosystem usage** (config, shared secret, custom modules, running headless):
-> see **[usage.md](usage.md)**. Fork work + changes: **[todos_changelog.md](todos_changelog.md)**.
+> see **[usage.md](usage.md)**. Changes in each version: **[CHANGELOG.md](CHANGELOG.md)**.
 
 ---
 
@@ -49,6 +48,7 @@
 - [Hardware Requirements](#-hardware-requirements)
 - [Uninstallation](#-uninstallation)
 - [Contributing](#-contributing)
+- [Credits](#-credits)
 - [Links](#links)
 
 ---
@@ -694,17 +694,23 @@ The bundled `ecosystem` module (example block included in `config/config.js.samp
 
 ---
 
+## 🙏 Credits
+
+**MagicMirror² was created by [Michael Teeuw](https://michaelteeuw.nl)**, who led the project until 2024. Since then it has been maintained by the [MagicMirror² community](https://github.com/MagicMirrorOrg/MagicMirror/graphs/contributors). The core, the module system and most of the default modules in this repository are their work.
+
+- **Original project:** [github.com/MagicMirrorOrg/MagicMirror](https://github.com/MagicMirrorOrg/MagicMirror)
+- **Website and documentation:** [magicmirror.builders](https://magicmirror.builders)
+- **Support the original project:** [magicmirror.builders/#donate](https://magicmirror.builders/#donate)
+
+This fork is a personal project by Mikel Smart. It is not a paid app or a company product, and it is not affiliated with or endorsed by the original project. Please report problems with this fork on [its own issues page](https://github.com/M1K31/MagicMirror-Custom/issues), not to the MagicMirror² team.
+
 ## 📜 License
 
-MIT License - See [LICENSE](LICENSE) for details.
+MIT License, the same as MagicMirror². See [LICENSE](LICENSE) for details.
 
-Based on MagicMirror² by Michael Teeuw and contributors.
+MagicMirror² is Copyright © 2016-2025 Michael Teeuw. The changes made in this fork are Copyright (c) 2025 Mikel Smart.
 
 ---
-
-<p style="text-align: center">
-  <em>Maintained with help from Claude</em>
-</p>
 
 <p style="text-align: center">
   <img src=".github/logo.png" width="300" alt="MagicMirror³ Logo">

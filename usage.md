@@ -1,6 +1,7 @@
 # MagicMirror³ (Ecosystem Fork) — Usage Guide
 
-This is an ecosystem fork of MagicMirror³ — the visual hub for the Unified Security
+MagicMirror³ is a personal fork of [MagicMirror²](https://github.com/MagicMirrorOrg/MagicMirror),
+created by Michael Teeuw, and the visual hub for the Unified Security
 & AI Ecosystem. This guide covers running it, the ecosystem-specific config, and the
 custom modules. For the full module/config reference see the upstream
 [MagicMirror documentation](https://docs.magicmirror.builders/).
