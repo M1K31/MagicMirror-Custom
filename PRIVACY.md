@@ -43,6 +43,7 @@ If local voice recognition modules (e.g. `MMM-Voice` or `ecosystem-voice`) are e
 
 ## 4. Contact Information
 
-For privacy disclosures or security inquiries:  
-**Mikel Smart**, through the [project's issues page](https://github.com/M1K31/MagicMirror-Custom/issues). That page is public, so do not include passwords, tokens or other private details.
+The maintainer is Mikel Smart.
 
+- **Private reports** (a security problem, or anything with personal details): use [Report a vulnerability](https://github.com/M1K31/MagicMirror-Custom/security/advisories/new) on GitHub. Only the maintainer can read it. You need a GitHub account.
+- **General questions**: use the [issues page](https://github.com/M1K31/MagicMirror-Custom/issues). It is public, so do not include passwords, tokens or other private details.
